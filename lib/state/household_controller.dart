@@ -1,0 +1,302 @@
+/// Subscribes to the signed-in user's profile and, through it, to the active
+/// household's document, members and expenses. Every listener is torn down
+/// when the user signs out or switches household, so no stale snapshot can
+/// arrive afterwards.
+library;
+
+import 'dart:async';
+
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
+
+import '../core/errors.dart';
+import '../core/types.dart';
+import '../data/households.dart';
+
+/// How many times a permission error may be treated as a passing auth problem
+/// before it is taken at face value. Two retries covers a token that was still
+/// being minted when the listeners attached.
+const int _maxRecoveryAttempts = 2;
+const Duration _recoveryDelay = Duration(milliseconds: 700);
+
+/// Newest first, with a stable tiebreaker so equal dates do not jitter.
+int _byRecency(Expense a, Expense b) {
+  final byDate = b.date.compareTo(a.date);
+  if (byDate != 0) return byDate;
+  final byCreated = b.createdAt - a.createdAt;
+  if (byCreated != 0) return byCreated;
+  return a.id.compareTo(b.id);
+}
+
+enum _Membership { member, removed, unknown }
+
+class HouseholdController extends ChangeNotifier {
+  User? _user;
+
+  UserProfile? _profile;
+  bool _profileLoading = true;
+  String _profileError = '';
+
+  Household? _household;
+  List<Member> _members = const [];
+  List<Expense> _expenses = const [];
+  bool _householdLoading = false;
+  bool _membersLoaded = false;
+  bool _expensesLoaded = false;
+  String _householdError = '';
+  bool _accessDenied = false;
+
+  StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _profileSub;
+  final List<StreamSubscription<dynamic>> _householdSubs = [];
+  Timer? _retryTimer;
+  String? _activeId;
+
+  /// Bumped whenever listeners are rebuilt; async work from an older
+  /// generation checks it and bails out (the hook's `cancelled` flag).
+  int _profileGen = 0;
+  int _householdGen = 0;
+
+  UserProfile? get profile => _profile;
+  Household? get household => _household;
+  List<Member> get members => _members;
+  List<Expense> get expenses => _expenses;
+
+  /// True while we still do not know whether the user has a household.
+  bool get loading =>
+      _user != null &&
+      (_profileLoading || (_activeId != null && (_householdLoading || !_membersLoaded)));
+
+  String get error => _profileError.isNotEmpty ? _profileError : _householdError;
+
+  /// True until the first expenses snapshot lands, for the list skeleton.
+  bool get expensesLoading => _activeId != null && !_expensesLoaded;
+
+  /// Set when the active household rejected us, e.g. after being removed.
+  bool get accessDenied => _accessDenied;
+
+  /// The signed-in user's own membership row, if any.
+  Member? get me {
+    final uid = _user?.uid;
+    if (uid == null) return null;
+    for (final m in _members) {
+      if (m.uid == uid) return m;
+    }
+    return null;
+  }
+
+  /// Called whenever the signed-in user changes.
+  void setUser(User? user) {
+    if (user?.uid == _user?.uid) return;
+    _user = user;
+    _attachProfile();
+  }
+
+  /* ---------------------------------------------------------- Profile -- */
+
+  void _attachProfile() {
+    _profileGen++;
+    final gen = _profileGen;
+    _profileSub?.cancel();
+    _profileSub = null;
+    final user = _user;
+
+    if (user == null) {
+      _profile = null;
+      _profileLoading = false;
+      _profileError = '';
+      _setActive(null);
+      notifyListeners();
+      return;
+    }
+
+    _profileLoading = true;
+    _profileError = '';
+    notifyListeners();
+
+    () async {
+      try {
+        try {
+          await ensureProfile(user);
+        } catch (caught) {
+          // The first write after a sign-in can land before the token does.
+          if (!isPermissionDenied(caught)) rethrow;
+          try {
+            await user.getIdToken(true);
+          } catch (_) {}
+          if (gen != _profileGen) return;
+          await ensureProfile(user);
+        }
+      } catch (caught) {
+        if (gen != _profileGen) return;
+        _profileError = describeError(caught);
+        _profileLoading = false;
+        notifyListeners();
+        return;
+      }
+      if (gen != _profileGen) return;
+
+      _profileSub = profileRef(user.uid).snapshots().listen(
+        (snap) {
+          if (gen != _profileGen) return;
+          final data = snap.data();
+          _profile = snap.exists && data != null ? UserProfile.fromMap(data) : null;
+          _profileLoading = false;
+          _setActive(_profile?.householdId);
+          notifyListeners();
+        },
+        onError: (Object caught) {
+          if (gen != _profileGen) return;
+          _profileError = describeError(caught);
+          _profileLoading = false;
+          notifyListeners();
+        },
+      );
+    }();
+  }
+
+  /* -------------------------------------------------------- Household -- */
+
+  void _setActive(String? id) {
+    if (id == _activeId) return;
+    _activeId = id;
+    _attachHousehold();
+  }
+
+  void _detach() {
+    for (final sub in _householdSubs) {
+      sub.cancel();
+    }
+    _householdSubs.clear();
+  }
+
+  void _attachHousehold() {
+    _householdGen++;
+    final gen = _householdGen;
+    _retryTimer?.cancel();
+    _detach();
+
+    final user = _user;
+    final householdId = _activeId;
+    if (user == null || householdId == null) {
+      _household = null;
+      _members = const [];
+      _expenses = const [];
+      _householdLoading = false;
+      _membersLoaded = false;
+      _expensesLoaded = false;
+      _householdError = '';
+      _accessDenied = false;
+      return;
+    }
+
+    var attempts = 0;
+    var recovering = false;
+
+    _householdLoading = true;
+    _membersLoaded = false;
+    _expensesLoaded = false;
+    _householdError = '';
+    _accessDenied = false;
+
+    /// Reports the failure to the user and stops trying.
+    void settle(Object caught) {
+      if (gen != _householdGen) return;
+      if (isPermissionDenied(caught)) _accessDenied = true;
+      _householdError = describeError(caught);
+      _householdLoading = false;
+      _membersLoaded = true;
+      _expensesLoaded = true;
+      notifyListeners();
+    }
+
+    late void Function(Object) fail;
+
+    void attach() {
+      _householdSubs.addAll([
+        householdRef(householdId).snapshots().listen((snap) {
+          if (gen != _householdGen) return;
+          final data = snap.data();
+          _household = snap.exists && data != null ? Household.fromMap(snap.id, data) : null;
+          _householdLoading = false;
+          notifyListeners();
+        }, onError: (Object e) => fail(e)),
+        membersRef(householdId).snapshots().listen((snap) {
+          if (gen != _householdGen) return;
+          _members = snap.docs.map((d) => Member.fromMap(d.id, d.data())).toList();
+          _membersLoaded = true;
+          notifyListeners();
+        }, onError: (Object e) => fail(e)),
+        expensesRef(householdId).snapshots().listen((snap) {
+          if (gen != _householdGen) return;
+          _expenses = snap.docs.map((d) => Expense.fromMap(d.id, d.data())).toList()
+            ..sort(_byRecency);
+          _expensesLoaded = true;
+          notifyListeners();
+        }, onError: (Object e) => fail(e)),
+      ]);
+    }
+
+    /// Settles whether a permission error really means "you were removed".
+    ///
+    /// Firestore returns `permission-denied` both for someone who has lost
+    /// access and for a listener that attached while the ID token was stale.
+    /// Rules allow anyone signed in to read *their own* membership row, so the
+    /// question can be asked directly after forcing a fresh token.
+    Future<_Membership> confirmMembership() async {
+      try {
+        await user.getIdToken(true);
+        final snap = await memberRef(householdId, user.uid).get();
+        return snap.exists ? _Membership.member : _Membership.removed;
+      } catch (_) {
+        return _Membership.unknown;
+      }
+    }
+
+    Future<void> recover(Object caught) async {
+      // All three listeners come down: the denied one is already dead.
+      _detach();
+      attempts += 1;
+      _householdLoading = true;
+      notifyListeners();
+
+      final membership = await confirmMembership();
+      if (gen != _householdGen) return;
+
+      if (membership == _Membership.removed) {
+        settle(caught);
+        return;
+      }
+
+      debugPrint('[household] permission denied on $householdId while membership reads '
+          '"${membership.name}"; retrying ($attempts/$_maxRecoveryAttempts)');
+      _retryTimer = Timer(_recoveryDelay * attempts, () {
+        if (gen == _householdGen) attach();
+      });
+    }
+
+    fail = (Object caught) {
+      if (gen != _householdGen) return;
+      if (!isPermissionDenied(caught) || attempts >= _maxRecoveryAttempts) {
+        settle(caught);
+        return;
+      }
+      // The three listeners fail together; one recovery covers them all.
+      if (recovering) return;
+      recovering = true;
+      recover(caught).whenComplete(() => recovering = false);
+    };
+
+    attach();
+  }
+
+  @override
+  void dispose() {
+    _profileGen++;
+    _householdGen++;
+    _profileSub?.cancel();
+    _retryTimer?.cancel();
+    _detach();
+    super.dispose();
+  }
+}

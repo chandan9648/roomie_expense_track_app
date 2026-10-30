@@ -1,0 +1,324 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import '../../core/errors.dart';
+import '../../data/households.dart';
+import '../../state/auth_controller.dart';
+import '../theme.dart';
+import '../widgets/primitives.dart';
+
+/// The app logo: the house-with-rupee mark on an indigo tile.
+class LogoMark extends StatelessWidget {
+  const LogoMark({super.key, this.size = 56});
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(size * 0.28),
+      child: Image.asset('assets/logo.png', width: size, height: size),
+    );
+  }
+}
+
+class _CenteredPanel extends StatelessWidget {
+  const _CenteredPanel({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 440),
+              child: Container(
+                padding: const EdgeInsets.all(24),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(28),
+                  border: Border.all(color: AppColors.slate200),
+                ),
+                child: child,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Spinner screen for "Starting RoomieHisab…" and "Loading your household…".
+class FullScreenLoader extends StatelessWidget {
+  const FullScreenLoader({super.key, required this.label});
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: Center(
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const SizedBox(
+              width: 20,
+              height: 20,
+              child: CircularProgressIndicator(strokeWidth: 2.4),
+            ),
+            const SizedBox(width: 12),
+            Text('$label…',
+                style: const TextStyle(
+                    fontSize: 14, fontWeight: FontWeight.w500, color: AppColors.slate500)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Shown when `lib/firebase_options.dart` still holds placeholders.
+class SetupRequiredScreen extends StatelessWidget {
+  const SetupRequiredScreen({super.key, this.detail});
+  final String? detail;
+
+  @override
+  Widget build(BuildContext context) {
+    return _CenteredPanel(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const LogoMark(),
+          const SizedBox(height: 20),
+          const Text('Connect Firebase',
+              style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 8),
+          const Text(
+            'This build has no Firebase config yet. In the project folder run:\n\n'
+            '  dart pub global activate flutterfire_cli\n'
+            '  flutterfire configure --project=roomiehisab\n\n'
+            'Then add this app\'s SHA-1 in Firebase console → Project settings → Your apps → Android, '
+            'and rebuild. See README.md for the full steps.',
+            style: TextStyle(color: AppColors.slate600, height: 1.45),
+          ),
+          if (detail != null) ...[
+            const SizedBox(height: 12),
+            AlertBox(tone: AlertTone.error, message: detail!),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+const _highlights = [
+  (Icons.receipt_long_outlined, 'Log a purchase in seconds, from the shop'),
+  (Icons.call_split, "Everyone's share recalculated live"),
+  (Icons.arrow_forward, 'Month end tells you exactly who pays whom'),
+];
+
+/// How long a sign-in may run before we say something about it.
+const _slowSignIn = Duration(seconds: 20);
+
+class SignInScreen extends StatefulWidget {
+  const SignInScreen({super.key, required this.auth});
+  final AuthController auth;
+
+  @override
+  State<SignInScreen> createState() => _SignInScreenState();
+}
+
+class _SignInScreenState extends State<SignInScreen> {
+  bool _slow = false;
+  Timer? _timer;
+  bool _wasSigningIn = false;
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  void _trackSlow(bool signingIn) {
+    if (signingIn == _wasSigningIn) return;
+    _wasSigningIn = signingIn;
+    _timer?.cancel();
+    if (!signingIn) {
+      _slow = false;
+      return;
+    }
+    _timer = Timer(_slowSignIn, () {
+      if (mounted) setState(() => _slow = true);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final auth = widget.auth;
+    _trackSlow(auth.signingIn);
+
+    return _CenteredPanel(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const LogoMark(),
+          const SizedBox(height: 24),
+          const Text('ROOMIEHISAB',
+              style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: 1.7,
+                  color: AppColors.indigo600)),
+          const SizedBox(height: 8),
+          const Text('Flat ka hisaab, settled.',
+              style: TextStyle(fontSize: 28, fontWeight: FontWeight.w700, height: 1.15)),
+          const SizedBox(height: 12),
+          const Text(
+            'Replace the notebook on the fridge. Track shared shopping together and see a fair settlement the moment anyone adds an expense.',
+            style: TextStyle(color: AppColors.slate600, height: 1.5),
+          ),
+          const SizedBox(height: 24),
+          for (final (icon, text) in _highlights)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: 28,
+                    height: 28,
+                    decoration: BoxDecoration(
+                      color: AppColors.indigo50,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Icon(icon, size: 15, color: AppColors.indigo600),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text(text,
+                          style: const TextStyle(fontSize: 14, color: AppColors.slate700)),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          const SizedBox(height: 16),
+          AppButton(
+            label: 'Continue with Google',
+            icon: Icons.login,
+            expand: true,
+            loading: auth.signingIn,
+            onPressed: auth.signIn,
+          ),
+          if (auth.signingIn && _slow)
+            const Padding(
+              padding: EdgeInsets.only(top: 12),
+              child: Text(
+                'Still waiting for Google. If the sign-in window closed before you finished, tap the button again once it is free.',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 12, color: AppColors.slate500, height: 1.5),
+              ),
+            ),
+          if (auth.error.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            AlertBox(tone: AlertTone.error, message: auth.error, onDismiss: auth.clearError),
+          ],
+          const SizedBox(height: 20),
+          const Text(
+            'Your household data is readable only by members of that household, enforced by Firestore security rules.',
+            style: TextStyle(fontSize: 12, color: AppColors.slate500, height: 1.5),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Shown when Firestore rejects reads for the active household — almost
+/// always because an admin removed this user.
+class AccessDeniedScreen extends StatefulWidget {
+  const AccessDeniedScreen({
+    super.key,
+    required this.uid,
+    required this.message,
+    required this.onSignOut,
+  });
+
+  final String uid;
+  final String message;
+  final VoidCallback onSignOut;
+
+  @override
+  State<AccessDeniedScreen> createState() => _AccessDeniedScreenState();
+}
+
+class _AccessDeniedScreenState extends State<AccessDeniedScreen> {
+  bool _busy = false;
+  String _error = '';
+
+  Future<void> _reset() async {
+    setState(() {
+      _busy = true;
+      _error = '';
+    });
+    try {
+      await clearActiveHousehold(widget.uid);
+    } catch (caught) {
+      if (mounted) setState(() => _error = describeError(caught));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _CenteredPanel(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Container(
+              width: 48,
+              height: 48,
+              decoration: BoxDecoration(
+                color: AppColors.amber50,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: const Icon(Icons.gpp_maybe_outlined, size: 24, color: AppColors.amber600),
+            ),
+          ),
+          const SizedBox(height: 20),
+          const Text('You no longer have access',
+              style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 8),
+          Text(widget.message, style: const TextStyle(color: AppColors.slate600)),
+          const SizedBox(height: 8),
+          const Text('If this is a surprise, ask a roommate to send you a fresh invite code.',
+              style: TextStyle(fontSize: 14, color: AppColors.slate500)),
+          if (_error.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            AlertBox(tone: AlertTone.error, message: _error),
+          ],
+          const SizedBox(height: 24),
+          AppButton(label: 'Choose another household', loading: _busy, onPressed: _reset),
+          const SizedBox(height: 8),
+          AppButton(
+            label: 'Sign out',
+            icon: Icons.logout,
+            variant: ButtonVariant.secondary,
+            onPressed: widget.onSignOut,
+          ),
+        ],
+      ),
+    );
+  }
+}

@@ -1,0 +1,97 @@
+# RoomieHisab (Flutter)
+
+Shared flat expenses, settled fairly. This is the Flutter/Dart version of the original Next.js web app.
+It uses the **same Firebase project (`roomiehisab`), the same Firestore data and the same `firestore.rules`**,
+so the web app and the Android app see the same households and expenses.
+
+## Kya kya hai (features — sab web app jaisa)
+
+- Google sign-in (native Android, Play services)
+- Household banana, invite code se join karna, "Check code" preview, purane household me rejoin
+- Expense add / edit / delete (sirf payer ya admin), admin kisi aur ke naam se bhi log kar sakta hai
+- Month picker (← → aur dropdown, "All time"), Home / Expenses / Settle / Flat tabs
+- Summary cards, roommates ke balance + progress bar, recent expenses
+- "Who spent what" filter with per-person bars
+- Settlement engine (integer paise, residual paise handling, minimum transfers) — exact port
+- Former members ke expenses split se bahar, history me rahte hain
+- Flat tab: invite code copy / naya code (admin), roommates ko admin/member banana, remove karna,
+  flat ka naam badalna, household switch karna, household chhodna
+- Export: **PDF** statement aur **Excel (.xlsx)** — share sheet se Downloads/Drive/WhatsApp me save
+- Access-denied recovery (stale token retry), Firestore write timeouts, saare error messages
+- Unit tests (`test/`) — settlements, money, dates, validation, invite, reports, xlsx/zip
+- Firestore rules + uske emulator tests (`firestore.rules`, `firebase_rules_tests/`)
+
+Web-only cheezein jo Android par zaroori nahi thi, unki jagah native cheez lagi hai:
+popup/redirect sign-in + in-app-browser check → native Google sign-in; browser download → Android share sheet;
+Lenis smooth scroll → Flutter ka native scrolling.
+
+## Project structure
+
+```
+lib/
+  main.dart                 app start + screen routing
+  firebase_options.dart     Firebase config (flutterfire se replace hoga)
+  core/                     pure logic: types, money, dates, validation, invite, errors,
+                            settlements, reports, expense_draft
+  data/households.dart      saare Firestore reads/writes (rules ke hisaab se)
+  state/                    AuthController, HouseholdController (live listeners)
+  export/                   PDF, XLSX, ZIP writers + save/share
+  ui/                       theme, screens, widgets
+android/                    Gradle (Kotlin DSL), manifest, launcher icons, signing
+assets/logo.png             app logo
+```
+
+## APK kaise banaye (step by step)
+
+### 1. Tools install karo (ek baar)
+- Flutter SDK (latest **stable**, 3.24 ya naya): https://docs.flutter.dev/get-started/install
+- Android Studio (Android SDK ke liye). Phir `flutter doctor` chala ke sab ✓ kar lo.
+
+### 2. Packages
+```bash
+cd roomie_hisab
+flutter pub get
+```
+
+### 3. Firebase me Android app jodo (ek baar, zaroori)
+1. Firebase console → project **roomiehisab** → Project settings → *Your apps* → **Add app → Android**
+2. Package name: `com.roomiehisab.app`
+3. SHA-1 aur SHA-256 dono add karo (yeh `android/app/roomiehisab-release.jks` wali key ke hain):
+   - SHA-1: `75:51:CA:E0:15:F9:DB:37:83:75:53:4B:82:72:F6:C8:B9:F5:10:D1`
+   - SHA-256: `6A:7B:FC:92:F9:C3:A9:B1:85:73:6F:14:99:56:E6:C9:95:9E:A7:B7:5E:76:8F:B2:6D:BA:DB:BF:8C:DF:37:87`
+4. Authentication → Sign-in method → **Google** enabled ho.
+5. Config generate karo:
+   ```bash
+   dart pub global activate flutterfire_cli
+   flutterfire configure --project=roomiehisab --platforms=android
+   ```
+   Yeh `lib/firebase_options.dart` ko real values se replace karega aur `android/app/google-services.json` banayega.
+
+   (FlutterFire CLI na chale to: console se `google-services.json` download karke `android/app/` me rakho,
+   aur `lib/firebase_options.dart` me `android` ka `appId` us file ke `mobilesdk_app_id` se badal do.)
+
+### 4. APK build
+```bash
+flutter build apk --release
+```
+APK yahan milega: `build/app/outputs/flutter-apk/app-release.apk` — phone me install karo ya Indus par daalo.
+
+Chhota APK chahiye to: `flutter build apk --release --split-per-abi` (har phone type ke liye alag APK).
+Play Store/Indus ke liye AAB: `flutter build appbundle --release`.
+
+## Signing (important)
+
+`android/key.properties` + `android/app/roomiehisab-release.jks` se release APK sign hota hai.
+Yeh **wahi key** hai jisse pehla RoomieHisab APK sign hua tha, isliye package name `com.roomiehisab.app` same
+rakha hai aur version `1.1.0+2` hai — Indus isse pichhle app ka **update** maanega.
+Dono files `.gitignore` me hain — inhe GitHub par mat daalna, aur kahin safe backup rakhna.
+Key kho gayi to app ka update kabhi nahi daal paoge.
+
+## Tests
+```bash
+flutter test                      # Dart unit tests
+cd firebase_rules_tests && ...    # Firestore rules tests (Node + Firebase emulator, original setup)
+```
+
+## Firestore rules deploy
+Rules unchanged hain. Badalni ho to: `firebase deploy --only firestore:rules`
