@@ -94,32 +94,35 @@ class _ConfirmDialogState extends State<_ConfirmDialog> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(widget.request.body,
-                style: const TextStyle(fontSize: 14, color: AppColors.slate600, height: 1.4)),
+                style: const TextStyle(
+                    fontSize: 14, color: AppColors.slate600, height: 1.4)),
             if (_error.isNotEmpty) ...[
               const SizedBox(height: 12),
               AlertBox(tone: AlertTone.error, message: _error),
             ],
           ],
         ),
-        actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+        actionsPadding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+        // Stacked full-width buttons: labels like "Leave household" fit on
+        // every screen width and font size, and the thumb reaches both.
         actions: [
-          Row(
+          Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Expanded(
-                child: AppButton(
-                  label: 'Cancel',
-                  variant: ButtonVariant.secondary,
-                  onPressed: _busy ? null : () => Navigator.of(context).pop(),
-                ),
+              AppButton(
+                label: widget.request.confirmLabel,
+                variant: ButtonVariant.danger,
+                loading: _busy,
+                expand: true,
+                onPressed: _confirm,
               ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: AppButton(
-                  label: widget.request.confirmLabel,
-                  variant: ButtonVariant.danger,
-                  loading: _busy,
-                  onPressed: _confirm,
-                ),
+              const SizedBox(height: 8),
+              AppButton(
+                label: 'Cancel',
+                variant: ButtonVariant.secondary,
+                expand: true,
+                onPressed: _busy ? null : () => Navigator.of(context).pop(),
               ),
             ],
           ),

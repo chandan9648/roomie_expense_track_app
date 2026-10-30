@@ -338,10 +338,15 @@ class AppButton extends StatelessWidget {
             else if (icon != null)
               Icon(icon, size: 17, color: fg),
             if (loading || icon != null) const SizedBox(width: 8),
-            Text(
-              label,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14.5, color: fg),
+            // Flexible so a long label on a narrow phone shrinks to "…"
+            // instead of overflowing the button.
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14.5, color: fg),
+              ),
             ),
           ],
         );
