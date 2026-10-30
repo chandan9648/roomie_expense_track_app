@@ -150,9 +150,9 @@ Future<Uint8List> buildReportPdf(Report report, ReportMeta meta) async {
           2: pw.FlexColumnWidth(1.6),
           3: pw.FlexColumnWidth(2.2),
         },
-        border: pw.TableBorder(
-          horizontalInside: const pw.BorderSide(color: _rule, width: 0.5),
-          bottom: const pw.BorderSide(color: _rule, width: 0.5),
+        border: const pw.TableBorder(
+          horizontalInside: pw.BorderSide(color: _rule, width: 0.5),
+          bottom: pw.BorderSide(color: _rule, width: 0.5),
         ),
         children: [
           pw.TableRow(
@@ -200,9 +200,9 @@ Future<Uint8List> buildReportPdf(Report report, ReportMeta meta) async {
           2: pw.FlexColumnWidth(2.2),
           3: pw.FlexColumnWidth(1.8),
         },
-        border: pw.TableBorder(
-          horizontalInside: const pw.BorderSide(color: _rule, width: 0.5),
-          bottom: const pw.BorderSide(color: _rule, width: 0.5),
+        border: const pw.TableBorder(
+          horizontalInside: pw.BorderSide(color: _rule, width: 0.5),
+          bottom: pw.BorderSide(color: _rule, width: 0.5),
         ),
         children: [
           pw.TableRow(

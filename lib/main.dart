@@ -8,9 +8,11 @@ library;
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:get/get.dart';
 import 'package:intl/date_symbol_data_local.dart';
 
 import 'firebase_options.dart';
+import 'state/app_binding.dart';
 import 'state/auth_controller.dart';
 import 'state/household_controller.dart';
 import 'ui/screens/dashboard_screen.dart';
@@ -53,10 +55,12 @@ class RoomieHisabApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
+    return GetMaterialApp(
       title: 'RoomieHisab',
       debugShowCheckedModeBanner: false,
       theme: buildTheme(),
+      // Only a configured app has a Firebase to build the controllers on.
+      initialBinding: configured ? AppBinding() : null,
       builder: (context, child) =>
           OfflineGate(child: child ?? const SizedBox()),
       home:
@@ -73,8 +77,8 @@ class _Root extends StatefulWidget {
 }
 
 class _RootState extends State<_Root> {
-  final AuthController _auth = AuthController();
-  final HouseholdController _household = HouseholdController();
+  final AuthController _auth = Get.find();
+  final HouseholdController _household = Get.find();
 
   /// Keeps the splash up long enough for its intro to play, even when the
   /// session is ready instantly.
@@ -83,36 +87,28 @@ class _RootState extends State<_Root> {
   @override
   void initState() {
     super.initState();
-    _auth.addListener(_syncUser);
     Future.delayed(const Duration(milliseconds: 1800), () {
       if (mounted) setState(() => _splashShown = true);
     });
   }
 
-  void _syncUser() => _household.setUser(_auth.user);
-
-  @override
-  void dispose() {
-    _auth.removeListener(_syncUser);
-    _auth.dispose();
-    _household.dispose();
-    super.dispose();
-  }
-
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: Listenable.merge([_auth, _household]),
-      builder: (context, _) {
-        final splash = !_auth.ready || !_splashShown;
-        return AnimatedSwitcher(
-          duration: const Duration(milliseconds: 450),
-          switchInCurve: Curves.easeOut,
-          child: splash
-              ? const SplashScreen(key: ValueKey('splash'))
-              : KeyedSubtree(key: const ValueKey('app'), child: _screen()),
-        );
-      },
+    // The controllers are owned by GetX (see AppBinding); this widget only
+    // rebuilds when either of them calls update().
+    return GetBuilder<AuthController>(
+      builder: (_) => GetBuilder<HouseholdController>(
+        builder: (_) {
+          final splash = !_auth.ready || !_splashShown;
+          return AnimatedSwitcher(
+            duration: const Duration(milliseconds: 450),
+            switchInCurve: Curves.easeOut,
+            child: splash
+                ? const SplashScreen(key: ValueKey('splash'))
+                : KeyedSubtree(key: const ValueKey('app'), child: _screen()),
+          );
+        },
+      ),
     );
   }
 

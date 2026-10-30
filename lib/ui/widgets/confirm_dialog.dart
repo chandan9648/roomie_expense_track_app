@@ -3,6 +3,8 @@
 /// running, closing on success and staying open (with the message) on failure.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../core/errors.dart';
@@ -36,7 +38,12 @@ Future<void> showConfirmation(BuildContext context, Confirmation request) {
 }
 
 /// Asks before signing out, so a stray tap on the header button doesn't.
-Future<void> confirmSignOut(BuildContext context, VoidCallback onSignOut) {
+///
+/// [onSignOut] is awaited when it returns a Future (as
+/// `AuthController.signOutUser` does), so a failed sign-out keeps the dialog
+/// open with the reason instead of closing as if it had worked.
+Future<void> confirmSignOut(
+    BuildContext context, FutureOr<void> Function() onSignOut) {
   return showConfirmation(
     context,
     Confirmation(
@@ -44,7 +51,7 @@ Future<void> confirmSignOut(BuildContext context, VoidCallback onSignOut) {
       body: "You'll need to sign in with Google again to see your household. "
           'Your expenses stay saved.',
       confirmLabel: 'Sign out',
-      onConfirm: () async => onSignOut(),
+      onConfirm: () async => await onSignOut(),
     ),
   );
 }

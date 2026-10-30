@@ -8,26 +8,29 @@ library;
 import 'dart:async';
 
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:get/get.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 
 import '../core/errors.dart';
 
-class AuthController extends ChangeNotifier {
+/// App-wide session, registered once by `AppBinding` and read with
+/// `Get.find<AuthController>()`. Still a [Listenable], so it works with
+/// `GetBuilder` and `ListenableBuilder` alike.
+class AuthController extends GetxController {
   AuthController() {
     _sub = FirebaseAuth.instance.authStateChanges().listen(
       (user) {
         _user = user;
         _ready = true;
         if (user != null) _error = '';
-        notifyListeners();
+        update();
       },
       onError: (Object e) {
         logAuthError('auth-state', e);
         _error = describeError(e);
         _ready = true;
-        notifyListeners();
+        update();
       },
     );
   }
@@ -49,19 +52,22 @@ class AuthController extends ChangeNotifier {
 
   void clearError() {
     _error = '';
-    notifyListeners();
+    update();
   }
 
   Future<void> signIn() async {
     if (_signingIn) return;
     _signingIn = true;
     _error = '';
-    notifyListeners();
+    update();
     try {
       // Always let the roommate pick an account rather than silently reusing one.
       try {
         await _google.signOut();
-      } catch (_) {}
+      } catch (e) {
+        // Only clears the remembered account; sign-in can still go ahead.
+        logAuthError('google-reset', e);
+      }
       final account = await _google.signIn();
       if (account == null) {
         _error = 'Sign-in was cancelled.';
@@ -81,15 +87,32 @@ class AuthController extends ChangeNotifier {
       _error = describeError(e);
     } finally {
       _signingIn = false;
-      notifyListeners();
+      update();
     }
   }
 
+  /// Throws if Firebase cannot sign out, so the confirmation dialog can show
+  /// why instead of closing as if it had worked.
   Future<void> signOutUser() async {
     try {
       await _google.signOut();
-    } catch (_) {}
-    await FirebaseAuth.instance.signOut();
+    } catch (e) {
+      // The Firebase session below is what actually matters.
+      logAuthError('google-sign-out', e);
+    }
+    try {
+      await FirebaseAuth.instance.signOut();
+    } catch (e) {
+      logAuthError('sign-out', e);
+      rethrow;
+    }
+  }
+
+  @override
+  void onClose() {
+    _sub?.cancel();
+    _sub = null;
+    super.onClose();
   }
 
   @override

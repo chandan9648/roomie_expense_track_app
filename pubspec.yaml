@@ -17,6 +17,7 @@ dependencies:
   pdf: ^3.11.1
   lottie: ^3.8.0
   connectivity_plus: ^7.3.2
+  get: ^4.7.3
 
 dev_dependencies:
   flutter_test:

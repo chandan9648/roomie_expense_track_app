@@ -9,6 +9,7 @@ import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
+import 'package:get/get.dart';
 
 import '../core/errors.dart';
 import '../core/types.dart';
@@ -31,7 +32,9 @@ int _byRecency(Expense a, Expense b) {
 
 enum _Membership { member, removed, unknown }
 
-class HouseholdController extends ChangeNotifier {
+/// App-wide household state, registered once by `AppBinding`. Uses GetX's
+/// `update()` so `GetBuilder` widgets rebuild only when a snapshot lands.
+class HouseholdController extends GetxController {
   User? _user;
 
   UserProfile? _profile;
@@ -65,9 +68,11 @@ class HouseholdController extends ChangeNotifier {
   /// True while we still do not know whether the user has a household.
   bool get loading =>
       _user != null &&
-      (_profileLoading || (_activeId != null && (_householdLoading || !_membersLoaded)));
+      (_profileLoading ||
+          (_activeId != null && (_householdLoading || !_membersLoaded)));
 
-  String get error => _profileError.isNotEmpty ? _profileError : _householdError;
+  String get error =>
+      _profileError.isNotEmpty ? _profileError : _householdError;
 
   /// True until the first expenses snapshot lands, for the list skeleton.
   bool get expensesLoading => _activeId != null && !_expensesLoaded;
@@ -106,13 +111,13 @@ class HouseholdController extends ChangeNotifier {
       _profileLoading = false;
       _profileError = '';
       _setActive(null);
-      notifyListeners();
+      update();
       return;
     }
 
     _profileLoading = true;
     _profileError = '';
-    notifyListeners();
+    update();
 
     () async {
       try {
@@ -131,7 +136,7 @@ class HouseholdController extends ChangeNotifier {
         if (gen != _profileGen) return;
         _profileError = describeError(caught);
         _profileLoading = false;
-        notifyListeners();
+        update();
         return;
       }
       if (gen != _profileGen) return;
@@ -140,16 +145,17 @@ class HouseholdController extends ChangeNotifier {
         (snap) {
           if (gen != _profileGen) return;
           final data = snap.data();
-          _profile = snap.exists && data != null ? UserProfile.fromMap(data) : null;
+          _profile =
+              snap.exists && data != null ? UserProfile.fromMap(data) : null;
           _profileLoading = false;
           _setActive(_profile?.householdId);
-          notifyListeners();
+          update();
         },
         onError: (Object caught) {
           if (gen != _profileGen) return;
           _profileError = describeError(caught);
           _profileLoading = false;
-          notifyListeners();
+          update();
         },
       );
     }();
@@ -207,7 +213,7 @@ class HouseholdController extends ChangeNotifier {
       _householdLoading = false;
       _membersLoaded = true;
       _expensesLoaded = true;
-      notifyListeners();
+      update();
     }
 
     late void Function(Object) fail;
@@ -217,22 +223,27 @@ class HouseholdController extends ChangeNotifier {
         householdRef(householdId).snapshots().listen((snap) {
           if (gen != _householdGen) return;
           final data = snap.data();
-          _household = snap.exists && data != null ? Household.fromMap(snap.id, data) : null;
+          _household = snap.exists && data != null
+              ? Household.fromMap(snap.id, data)
+              : null;
           _householdLoading = false;
-          notifyListeners();
+          update();
         }, onError: (Object e) => fail(e)),
         membersRef(householdId).snapshots().listen((snap) {
           if (gen != _householdGen) return;
-          _members = snap.docs.map((d) => Member.fromMap(d.id, d.data())).toList();
+          _members =
+              snap.docs.map((d) => Member.fromMap(d.id, d.data())).toList();
           _membersLoaded = true;
-          notifyListeners();
+          update();
         }, onError: (Object e) => fail(e)),
         expensesRef(householdId).snapshots().listen((snap) {
           if (gen != _householdGen) return;
-          _expenses = snap.docs.map((d) => Expense.fromMap(d.id, d.data())).toList()
+          _expenses = snap.docs
+              .map((d) => Expense.fromMap(d.id, d.data()))
+              .toList()
             ..sort(_byRecency);
           _expensesLoaded = true;
-          notifyListeners();
+          update();
         }, onError: (Object e) => fail(e)),
       ]);
     }
@@ -258,7 +269,7 @@ class HouseholdController extends ChangeNotifier {
       _detach();
       attempts += 1;
       _householdLoading = true;
-      notifyListeners();
+      update();
 
       final membership = await confirmMembership();
       if (gen != _householdGen) return;
@@ -268,7 +279,8 @@ class HouseholdController extends ChangeNotifier {
         return;
       }
 
-      debugPrint('[household] permission denied on $householdId while membership reads '
+      debugPrint(
+          '[household] permission denied on $householdId while membership reads '
           '"${membership.name}"; retrying ($attempts/$_maxRecoveryAttempts)');
       _retryTimer = Timer(_recoveryDelay * attempts, () {
         if (gen == _householdGen) attach();
@@ -290,13 +302,25 @@ class HouseholdController extends ChangeNotifier {
     attach();
   }
 
-  @override
-  void dispose() {
+  /// Stops every listener and invalidates any async work still in flight.
+  void _teardown() {
     _profileGen++;
     _householdGen++;
     _profileSub?.cancel();
+    _profileSub = null;
     _retryTimer?.cancel();
     _detach();
+  }
+
+  @override
+  void onClose() {
+    _teardown();
+    super.onClose();
+  }
+
+  @override
+  void dispose() {
+    _teardown();
     super.dispose();
   }
 }
