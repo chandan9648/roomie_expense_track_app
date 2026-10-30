@@ -3,13 +3,10 @@
 /// two files and the screen can never disagree about a number.
 library;
 
-import 'dart:io';
-import 'dart:typed_data';
 
-import 'package:path_provider/path_provider.dart';
+import 'package:flutter/services.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
-import 'package:share_plus/share_plus.dart';
 
 import '../core/dates.dart';
 import '../core/money.dart';
@@ -88,20 +85,25 @@ Future<Uint8List> buildReportPdf(Report report, ReportMeta meta) async {
               child: pw.Column(
                 crossAxisAlignment: pw.CrossAxisAlignment.start,
                 children: [
-                  pw.Text('RoomieHisab', style: _style(19, bold: true, color: PdfColors.white)),
+                  pw.Text('RoomieHisab',
+                      style: _style(19, bold: true, color: PdfColors.white)),
                   pw.SizedBox(height: 4),
-                  pw.Text(_w(meta.householdName), style: _style(10, color: PdfColors.white)),
+                  pw.Text(_w(meta.householdName),
+                      style: _style(10, color: PdfColors.white)),
                 ],
               ),
             ),
             pw.Column(
               crossAxisAlignment: pw.CrossAxisAlignment.end,
               children: [
-                pw.Text('Expense report', style: _style(12, bold: true, color: PdfColors.white)),
+                pw.Text('Expense report',
+                    style: _style(12, bold: true, color: PdfColors.white)),
                 pw.SizedBox(height: 4),
-                pw.Text(_w(describeRange(report.range)), style: _style(10, color: PdfColors.white)),
+                pw.Text(_w(describeRange(report.range)),
+                    style: _style(10, color: PdfColors.white)),
                 pw.SizedBox(height: 2),
-                pw.Text(_w(report.scope), style: _style(10, color: PdfColors.white)),
+                pw.Text(_w(report.scope),
+                    style: _style(10, color: PdfColors.white)),
               ],
             ),
           ],
@@ -160,22 +162,32 @@ Future<Uint8List> buildReportPdf(Report report, ReportMeta meta) async {
               _label('ENTRIES', align: pw.TextAlign.right),
               _label('SHARE', align: pw.TextAlign.right),
               _label('PAID', align: pw.TextAlign.right),
-            ].map((w) => pw.Padding(padding: const pw.EdgeInsets.only(bottom: 6), child: w)).toList(),
+            ]
+                .map((w) => pw.Padding(
+                    padding: const pw.EdgeInsets.only(bottom: 6), child: w))
+                .toList(),
           ),
           for (final person in report.breakdown)
             pw.TableRow(
               children: [
-                pw.Text(_w(person.active ? person.name : '${person.name} (left the flat)'),
+                pw.Text(
+                    _w(person.active
+                        ? person.name
+                        : '${person.name} (left the flat)'),
                     style: _style(9.5)),
                 pw.Text('${person.count}',
-                    style: _style(9.5, color: _muted), textAlign: pw.TextAlign.right),
+                    style: _style(9.5, color: _muted),
+                    textAlign: pw.TextAlign.right),
                 pw.Text('${person.percent.toStringAsFixed(1)}%',
-                    style: _style(9.5, color: _muted), textAlign: pw.TextAlign.right),
+                    style: _style(9.5, color: _muted),
+                    textAlign: pw.TextAlign.right),
                 pw.Text(_money(person.paidPaise),
-                    style: _style(9.5, bold: true), textAlign: pw.TextAlign.right),
+                    style: _style(9.5, bold: true),
+                    textAlign: pw.TextAlign.right),
               ]
                   .map((w) => pw.Padding(
-                      padding: const pw.EdgeInsets.symmetric(vertical: 5), child: w))
+                      padding: const pw.EdgeInsets.symmetric(vertical: 5),
+                      child: w))
                   .toList(),
             ),
         ],
@@ -200,13 +212,17 @@ Future<Uint8List> buildReportPdf(Report report, ReportMeta meta) async {
               _label('DESCRIPTION'),
               _label('PAID BY'),
               _label('AMOUNT', align: pw.TextAlign.right),
-            ].map((w) => pw.Padding(padding: const pw.EdgeInsets.only(bottom: 6), child: w)).toList(),
+            ]
+                .map((w) => pw.Padding(
+                    padding: const pw.EdgeInsets.only(bottom: 6), child: w))
+                .toList(),
           ),
           for (final row in report.rows)
             pw.TableRow(
               verticalAlignment: pw.TableCellVerticalAlignment.top,
               children: [
-                pw.Text(_w(formatDateISO(row.dateISO)), style: _style(9, color: _muted)),
+                pw.Text(_w(formatDateISO(row.dateISO)),
+                    style: _style(9, color: _muted)),
                 pw.Column(
                   crossAxisAlignment: pw.CrossAxisAlignment.start,
                   children: [
@@ -214,16 +230,20 @@ Future<Uint8List> buildReportPdf(Report report, ReportMeta meta) async {
                     if (row.notes.isNotEmpty)
                       pw.Padding(
                         padding: const pw.EdgeInsets.only(top: 2),
-                        child: pw.Text(_w(row.notes), style: _style(8, color: _muted)),
+                        child: pw.Text(_w(row.notes),
+                            style: _style(8, color: _muted)),
                       ),
                   ],
                 ),
                 pw.Text(_w(row.payerName), style: _style(9.5)),
                 pw.Text(_money(row.amountPaise),
-                    style: _style(9.5, bold: true), textAlign: pw.TextAlign.right),
+                    style: _style(9.5, bold: true),
+                    textAlign: pw.TextAlign.right),
               ]
                   .map((w) => pw.Padding(
-                      padding: const pw.EdgeInsets.symmetric(vertical: 5, horizontal: 2), child: w))
+                      padding: const pw.EdgeInsets.symmetric(
+                          vertical: 5, horizontal: 2),
+                      child: w))
                   .toList(),
             ),
         ],
@@ -293,7 +313,13 @@ Uint8List buildReportWorkbook(Report report, ReportMeta meta) {
     name: 'Expenses',
     columns: const [14, 38, 20, 34, 14],
     rows: [
-      [x.text('Date'), x.text('Description'), x.text('Paid by'), x.text('Notes'), x.text('Amount (INR)')],
+      [
+        x.text('Date'),
+        x.text('Description'),
+        x.text('Paid by'),
+        x.text('Notes'),
+        x.text('Amount (INR)')
+      ],
       for (final row in report.rows)
         [
           x.day(row.dateISO),
@@ -317,10 +343,16 @@ Uint8List buildReportWorkbook(Report report, ReportMeta meta) {
     name: 'By roommate',
     columns: const [28, 12, 16, 14],
     rows: [
-      [x.text('Roommate'), x.text('Entries'), x.text('Paid (INR)'), x.text('Share of total')],
+      [
+        x.text('Roommate'),
+        x.text('Entries'),
+        x.text('Paid (INR)'),
+        x.text('Share of total')
+      ],
       for (final person in report.breakdown)
         [
-          x.text(person.active ? person.name : '${person.name} (left the flat)'),
+          x.text(
+              person.active ? person.name : '${person.name} (left the flat)'),
           x.count(person.count),
           x.money(_rupees(person.paidPaise)),
           x.text('${person.percent.toStringAsFixed(1)}%'),
@@ -355,21 +387,29 @@ class BuiltFile {
   final String mime;
 }
 
-Future<BuiltFile> buildReportFile(ExportFormat format, Report report, ReportMeta meta) async {
+Future<BuiltFile> buildReportFile(
+    ExportFormat format, Report report, ReportMeta meta) async {
   return format == ExportFormat.pdf
       ? BuiltFile(await buildReportPdf(report, meta), pdfMime)
       : BuiltFile(buildReportWorkbook(report, meta), x.xlsxMime);
 }
 
-/// Writes the file to the app's documents folder and opens the Android share
-/// sheet, from where it can be saved to Downloads/Drive or sent on WhatsApp.
+const _downloads = MethodChannel('roomiehisab/downloads');
+
+/// Saves the file straight into the phone's public Downloads folder (no share
+/// sheet) and returns its content uri, which [openSavedFile] can open.
 Future<String> saveFile(Uint8List bytes, String filename, String mime) async {
-  final dir = await getApplicationDocumentsDirectory();
-  final file = File('${dir.path}/$filename');
-  await file.writeAsBytes(bytes, flush: true);
-  await Share.shareXFiles(
-    [XFile(file.path, mimeType: mime, name: filename)],
-    subject: filename,
+  final uri = await _downloads.invokeMethod<String>(
+    'save',
+    {'bytes': bytes, 'name': filename, 'mime': mime},
   );
-  return file.path;
+  if (uri == null) throw StateError('The file could not be saved.');
+  return uri;
+}
+
+/// Opens a saved export in whatever app handles it. False when none does.
+Future<bool> openSavedFile(String uri, String mime) async {
+  return await _downloads
+          .invokeMethod<bool>('open', {'uri': uri, 'mime': mime}) ??
+      false;
 }

@@ -5,6 +5,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../core/dates.dart';
 import '../../core/money.dart';
@@ -115,22 +116,57 @@ class _ExportSheetState extends State<_ExportSheet> {
       _busy = true;
       _error = '';
     });
+    final messenger = ScaffoldMessenger.of(context);
+    BuiltFile file;
     try {
-      final file = await buildReportFile(
+      file = await buildReportFile(
         _format,
         preview,
         ReportMeta(
             householdName: widget.householdName, generatedAt: DateTime.now()),
       );
-      final filename =
-          reportFilename(preview, _format == ExportFormat.pdf ? 'pdf' : 'xlsx');
-      await saveFile(file.bytes, filename, file.mime);
-      widget.onDownloaded('Saved $filename');
-      if (mounted) Navigator.of(context).pop();
     } catch (_) {
       if (mounted) {
-        setState(() =>
-            _error = 'The file could not be built. Try a shorter period.');
+        setState(() {
+          _error = 'The file could not be built. Try a shorter period.';
+          _busy = false;
+        });
+      }
+      return;
+    }
+    try {
+      final filename =
+          reportFilename(preview, _format == ExportFormat.pdf ? 'pdf' : 'xlsx');
+      final uri = await saveFile(file.bytes, filename, file.mime);
+      widget.onDownloaded('Downloaded $filename to your Downloads folder.');
+      messenger.showSnackBar(SnackBar(
+        content: Text('Saved to Downloads · $filename',
+            maxLines: 2, overflow: TextOverflow.ellipsis),
+        behavior: SnackBarBehavior.floating,
+        duration: const Duration(seconds: 6),
+        action: SnackBarAction(
+          label: 'Open',
+          onPressed: () async {
+            if (!await openSavedFile(uri, file.mime)) {
+              messenger.showSnackBar(const SnackBar(
+                  behavior: SnackBarBehavior.floating,
+                  content: Text(
+                      'No app on this phone can open it. Find it in Files › Downloads.')));
+            }
+          },
+        ),
+      ));
+      if (mounted) Navigator.of(context).pop();
+    } on PlatformException catch (e) {
+      if (mounted) {
+        setState(() => _error = e.code == 'permission'
+            ? 'Allow storage access so the file can be saved to Downloads.'
+            : 'The file could not be saved to Downloads. Check free space and try again.');
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error =
+            'The file could not be saved to Downloads. Check free space and try again.');
       }
     } finally {
       if (mounted) setState(() => _busy = false);

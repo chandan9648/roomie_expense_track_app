@@ -16,6 +16,7 @@ import 'state/household_controller.dart';
 import 'ui/screens/dashboard_screen.dart';
 import 'ui/screens/onboarding_screen.dart';
 import 'ui/screens/simple_screens.dart';
+import 'ui/screens/splash_screen.dart';
 import 'ui/theme.dart';
 import 'ui/widgets/offline_gate.dart';
 
@@ -40,7 +41,8 @@ Future<void> main() async {
   } catch (e) {
     setupError = e.toString();
   }
-  runApp(RoomieHisabApp(configured: setupError == null, setupError: setupError));
+  runApp(
+      RoomieHisabApp(configured: setupError == null, setupError: setupError));
 }
 
 class RoomieHisabApp extends StatelessWidget {
@@ -55,8 +57,10 @@ class RoomieHisabApp extends StatelessWidget {
       title: 'RoomieHisab',
       debugShowCheckedModeBanner: false,
       theme: buildTheme(),
-      builder: (context, child) => OfflineGate(child: child ?? const SizedBox()),
-      home: configured ? const _Root() : SetupRequiredScreen(detail: setupError),
+      builder: (context, child) =>
+          OfflineGate(child: child ?? const SizedBox()),
+      home:
+          configured ? const _Root() : SetupRequiredScreen(detail: setupError),
     );
   }
 }
@@ -72,10 +76,17 @@ class _RootState extends State<_Root> {
   final AuthController _auth = AuthController();
   final HouseholdController _household = HouseholdController();
 
+  /// Keeps the splash up long enough for its intro to play, even when the
+  /// session is ready instantly.
+  bool _splashShown = false;
+
   @override
   void initState() {
     super.initState();
     _auth.addListener(_syncUser);
+    Future.delayed(const Duration(milliseconds: 1800), () {
+      if (mounted) setState(() => _splashShown = true);
+    });
   }
 
   void _syncUser() => _household.setUser(_auth.user);
@@ -93,42 +104,53 @@ class _RootState extends State<_Root> {
     return ListenableBuilder(
       listenable: Listenable.merge([_auth, _household]),
       builder: (context, _) {
-        final auth = _auth;
-        final state = _household;
-
-        if (!auth.ready) return const FullScreenLoader(label: 'Starting RoomieHisab');
-
-        final user = auth.user;
-        if (user == null) return SignInScreen(auth: auth);
-
-        if (state.accessDenied) {
-          return AccessDeniedScreen(
-            uid: user.uid,
-            message: state.error,
-            onSignOut: auth.signOutUser,
-          );
-        }
-
-        if (state.loading) return const FullScreenLoader(label: 'Loading your household');
-
-        final household = state.household;
-        if (household == null) {
-          return OnboardingScreen(
-            user: user,
-            profile: state.profile,
-            loadError: state.error,
-            onSignOut: auth.signOutUser,
-          );
-        }
-
-        return DashboardScreen(
-          key: ValueKey(household.id),
-          user: user,
-          state: state,
-          household: household,
-          onSignOut: auth.signOutUser,
+        final splash = !_auth.ready || !_splashShown;
+        return AnimatedSwitcher(
+          duration: const Duration(milliseconds: 450),
+          switchInCurve: Curves.easeOut,
+          child: splash
+              ? const SplashScreen(key: ValueKey('splash'))
+              : KeyedSubtree(key: const ValueKey('app'), child: _screen()),
         );
       },
+    );
+  }
+
+  Widget _screen() {
+    final auth = _auth;
+    final state = _household;
+
+    final user = auth.user;
+    if (user == null) return SignInScreen(auth: auth);
+
+    if (state.accessDenied) {
+      return AccessDeniedScreen(
+        uid: user.uid,
+        message: state.error,
+        onSignOut: auth.signOutUser,
+      );
+    }
+
+    if (state.loading) {
+      return const FullScreenLoader(label: 'Loading your household');
+    }
+
+    final household = state.household;
+    if (household == null) {
+      return OnboardingScreen(
+        user: user,
+        profile: state.profile,
+        loadError: state.error,
+        onSignOut: auth.signOutUser,
+      );
+    }
+
+    return DashboardScreen(
+      key: ValueKey(household.id),
+      user: user,
+      state: state,
+      household: household,
+      onSignOut: auth.signOutUser,
     );
   }
 }
