@@ -295,7 +295,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             tooltip: 'Copy invite code (${formatInviteCode(household.inviteCode)})',
             onPressed: _copyCode,
           ),
-          AppIconButton(icon: Icons.logout, tooltip: 'Sign out', onPressed: widget.onSignOut),
+          AppIconButton(icon: Icons.logout, tooltip: 'Sign out', onPressed: () => confirmSignOut(context, widget.onSignOut)),
           const SizedBox(width: 8),
         ],
         bottom: const PreferredSize(

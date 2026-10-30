@@ -17,6 +17,7 @@ import 'ui/screens/dashboard_screen.dart';
 import 'ui/screens/onboarding_screen.dart';
 import 'ui/screens/simple_screens.dart';
 import 'ui/theme.dart';
+import 'ui/widgets/offline_gate.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -54,6 +55,7 @@ class RoomieHisabApp extends StatelessWidget {
       title: 'RoomieHisab',
       debugShowCheckedModeBanner: false,
       theme: buildTheme(),
+      builder: (context, child) => OfflineGate(child: child ?? const SizedBox()),
       home: configured ? const _Root() : SetupRequiredScreen(detail: setupError),
     );
   }

@@ -35,6 +35,20 @@ Future<void> showConfirmation(BuildContext context, Confirmation request) {
   );
 }
 
+/// Asks before signing out, so a stray tap on the header button doesn't.
+Future<void> confirmSignOut(BuildContext context, VoidCallback onSignOut) {
+  return showConfirmation(
+    context,
+    Confirmation(
+      title: 'Sign out?',
+      body: "You'll need to sign in with Google again to see your household. "
+          'Your expenses stay saved.',
+      confirmLabel: 'Sign out',
+      onConfirm: () async => onSignOut(),
+    ),
+  );
+}
+
 class _ConfirmDialog extends StatefulWidget {
   const _ConfirmDialog({required this.request});
   final Confirmation request;

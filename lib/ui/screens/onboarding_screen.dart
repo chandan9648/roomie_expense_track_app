@@ -8,6 +8,7 @@ import '../../core/types.dart';
 import '../../core/validation.dart';
 import '../../data/households.dart';
 import '../theme.dart';
+import '../widgets/confirm_dialog.dart';
 import '../widgets/primitives.dart';
 
 /// Upper-cases and strips spaces/dashes as the user types.
@@ -182,7 +183,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                         ),
                       ),
                       AppIconButton(
-                          icon: Icons.logout, tooltip: 'Sign out', onPressed: widget.onSignOut),
+                          icon: Icons.logout, tooltip: 'Sign out', onPressed: () => confirmSignOut(context, widget.onSignOut)),
                     ],
                   ),
                   const SizedBox(height: 20),

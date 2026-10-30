@@ -6,6 +6,7 @@ import '../../core/errors.dart';
 import '../../data/households.dart';
 import '../../state/auth_controller.dart';
 import '../theme.dart';
+import '../widgets/confirm_dialog.dart';
 import '../widgets/primitives.dart';
 
 /// The app logo: the house-with-rupee mark on an indigo tile.
@@ -315,7 +316,7 @@ class _AccessDeniedScreenState extends State<AccessDeniedScreen> {
             label: 'Sign out',
             icon: Icons.logout,
             variant: ButtonVariant.secondary,
-            onPressed: widget.onSignOut,
+            onPressed: () => confirmSignOut(context, widget.onSignOut),
           ),
         ],
       ),
