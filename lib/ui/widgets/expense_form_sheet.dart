@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 
 import '../../core/dates.dart';
 import '../../core/errors.dart';
@@ -13,6 +14,7 @@ import 'primitives.dart';
 Future<void> showExpenseForm(
   BuildContext context, {
   required String householdId,
+  required User actor,
   required Expense? expense,
   required List<Member> members,
   required String currentUid,
@@ -29,6 +31,7 @@ Future<void> showExpenseForm(
     ),
     builder: (_) => ExpenseFormSheet(
       householdId: householdId,
+      actor: actor,
       expense: expense,
       members: members,
       currentUid: currentUid,
@@ -42,6 +45,7 @@ class ExpenseFormSheet extends StatefulWidget {
   const ExpenseFormSheet({
     super.key,
     required this.householdId,
+    required this.actor,
     required this.expense,
     required this.members,
     required this.currentUid,
@@ -50,6 +54,7 @@ class ExpenseFormSheet extends StatefulWidget {
   });
 
   final String householdId;
+  final User actor;
 
   /// The expense being edited, or null when adding a new one.
   final Expense? expense;
@@ -141,10 +146,11 @@ class _ExpenseFormSheetState extends State<ExpenseFormSheet> {
     try {
       final expense = widget.expense;
       if (expense != null) {
-        await saveExpense(widget.householdId, expense.id, built.value!);
+        await saveExpense(
+            widget.householdId, expense.id, built.value!, widget.actor);
         widget.onSaved('Expense updated.');
       } else {
-        await createExpense(widget.householdId, built.value!);
+        await createExpense(widget.householdId, built.value!, widget.actor);
         widget.onSaved("Expense added. Everyone's totals just updated.");
       }
       if (mounted) Navigator.of(context).pop();

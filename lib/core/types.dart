@@ -77,7 +77,8 @@ class Member {
         uid: uid,
         displayName: _asString(data['displayName'], 'Roommate'),
         email: _asString(data['email']),
-        photoURL: data['photoURL'] is String ? data['photoURL'] as String : null,
+        photoURL:
+            data['photoURL'] is String ? data['photoURL'] as String : null,
         joinedAt: _asInt(data['joinedAt']),
         role: MemberRole.parse(data['role']),
         joinedVia: _asString(data['joinedVia']),
@@ -155,6 +156,44 @@ class Expense extends ExpenseData {
       );
 }
 
+class AuditLog {
+  const AuditLog({
+    required this.id,
+    required this.actorUid,
+    required this.actorName,
+    required this.actorEmail,
+    required this.action,
+    required this.entityId,
+    required this.summary,
+    required this.timestamp,
+    required this.details,
+  });
+
+  final String id;
+  final String actorUid;
+  final String actorName;
+  final String actorEmail;
+  final String action;
+  final String entityId;
+  final String summary;
+  final int timestamp;
+  final Map<String, dynamic> details;
+
+  factory AuditLog.fromMap(String id, Map<String, dynamic> data) => AuditLog(
+        id: id,
+        actorUid: _asString(data['actorUid']),
+        actorName: _asString(data['actorName'], 'Roommate'),
+        actorEmail: _asString(data['actorEmail']),
+        action: _asString(data['action']),
+        entityId: _asString(data['entityId']),
+        summary: _asString(data['summary']),
+        timestamp: _asInt(data['timestamp']),
+        details: data['details'] is Map
+            ? Map<String, dynamic>.from(data['details'] as Map)
+            : const {},
+      );
+}
+
 class UserProfile {
   const UserProfile({
     required this.uid,
@@ -180,9 +219,11 @@ class UserProfile {
         uid: _asString(data['uid']),
         displayName: _asString(data['displayName']),
         email: _asString(data['email']),
-        photoURL: data['photoURL'] is String ? data['photoURL'] as String : null,
-        householdId:
-            data['householdId'] is String ? data['householdId'] as String : null,
+        photoURL:
+            data['photoURL'] is String ? data['photoURL'] as String : null,
+        householdId: data['householdId'] is String
+            ? data['householdId'] as String
+            : null,
         householdIds: (data['householdIds'] is List)
             ? (data['householdIds'] as List).whereType<String>().toList()
             : const [],

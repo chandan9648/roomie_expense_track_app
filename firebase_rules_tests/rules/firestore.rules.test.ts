@@ -600,3 +600,58 @@ describe("expenses", () => {
     await assertSucceeds(deleteDoc(doc(as("bob"), "households/H1/expenses/e2")));
   });
 });
+
+describe("audit logs", () => {
+  const entry = {
+    actorUid: "alice",
+    actorName: "Alice",
+    actorEmail: "alice@example.com",
+    action: "expense_added",
+    entityId: "E1",
+    summary: "Added groceries",
+    timestamp: 10,
+    details: {
+      description: "groceries",
+      amountPaise: 1250,
+      date: "2026-11-02",
+      paidBy: "alice",
+      payerName: "Alice",
+      notes: "",
+    },
+  };
+
+  it("lets a member create and read an audit entry", async () => {
+    const db = as("alice");
+    const batch = writeBatch(db);
+    batch.set(doc(db, "households/H1/expenses/E1"), expense({
+      description: "groceries", amountPaise: 1250, date: "2026-11-02", payerName: "Alice",
+    }));
+    batch.set(doc(db, "households/H1/auditLogs/L1"), entry);
+    await assertSucceeds(batch.commit());
+    await assertSucceeds(getDocs(collection(as("bob"), "households/H1/auditLogs")));
+  });
+
+  it("denies non-members and keeps entries immutable", async () => {
+    await assertFails(setDoc(doc(as("dave"), "households/H1/auditLogs/L2"), {
+      ...entry,
+      actorUid: "dave",
+    }));
+    const db = as("alice");
+    const batch = writeBatch(db);
+    batch.set(doc(db, "households/H1/expenses/E3"), expense({
+      description: "groceries", amountPaise: 1250, date: "2026-11-02", payerName: "Alice",
+    }));
+    batch.set(doc(db, "households/H1/auditLogs/L3"), entry);
+    await assertSucceeds(batch.commit());
+    await assertFails(updateDoc(doc(as("alice"), "households/H1/auditLogs/L3"), { summary: "changed" }));
+    await assertFails(deleteDoc(doc(as("alice"), "households/H1/auditLogs/L3")));
+  });
+
+  it("requires the actor and amount shape to be valid", async () => {
+    await assertFails(setDoc(doc(as("bob"), "households/H1/auditLogs/L4"), entry));
+    await assertFails(setDoc(doc(as("alice"), "households/H1/auditLogs/L5"), {
+      ...entry,
+      details: { ...entry.details, amountPaise: 10.5 },
+    }));
+  });
+});

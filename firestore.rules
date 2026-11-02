@@ -31,6 +31,19 @@ service cloud.firestore {
       return /databases/$(database)/documents/households/$(hid)/members/$(memberId);
     }
 
+    function expenseDoc(hid, expenseId) {
+      return /databases/$(database)/documents/households/$(hid)/expenses/$(expenseId);
+    }
+
+    function auditDetailsMatch(details, expense) {
+      return details.description == expense.description
+        && details.amountPaise == expense.amountPaise
+        && details.date == expense.date
+        && details.paidBy == expense.paidBy
+        && details.payerName == expense.payerName
+        && details.notes == expense.notes;
+    }
+
     function isMember(hid) {
       return signedIn() && exists(memberDoc(hid, uid()));
     }
@@ -220,6 +233,98 @@ service cloud.firestore {
 
         allow delete: if isMember(hid)
           && (resource.data.paidBy == uid() || isAdmin(hid));
+      }
+
+      // Activity records are append-only snapshots. A household member can
+      // record only an action they personally performed; clients cannot edit
+      // or erase history after it has been written.
+      match /auditLogs/{logId} {
+        allow read: if isMember(hid);
+        allow create: if isMember(hid)
+          && request.resource.data.keys().hasAll([
+            'actorUid', 'actorName', 'actorEmail', 'action', 'entityId',
+            'summary', 'timestamp', 'details'
+          ])
+          && request.resource.data.keys().hasOnly([
+            'actorUid', 'actorName', 'actorEmail', 'action', 'entityId',
+            'summary', 'timestamp', 'details'
+          ])
+          && request.resource.data.actorUid == uid()
+          && request.resource.data.actorName is string
+          && request.resource.data.actorName.size() > 0
+          && request.resource.data.actorName.size() <= 80
+          && request.resource.data.actorEmail is string
+          && request.resource.data.actorEmail.size() <= 320
+          && request.resource.data.action in ['expense_added', 'expense_updated', 'expense_deleted']
+          && request.resource.data.entityId is string
+          && request.resource.data.entityId.size() > 0
+          && request.resource.data.summary is string
+          && request.resource.data.summary.size() > 0
+          && request.resource.data.summary.size() <= 300
+          && request.resource.data.timestamp is number
+          && request.resource.data.details is map
+          && request.resource.data.details.keys().hasAll([
+            'description', 'amountPaise', 'date', 'paidBy', 'payerName', 'notes'
+          ])
+          && request.resource.data.details.keys().hasOnly([
+            'description', 'amountPaise', 'date', 'paidBy', 'payerName', 'notes'
+          ])
+          && request.resource.data.details.description is string
+          && request.resource.data.details.description.size() <= 80
+          && request.resource.data.details.amountPaise is int
+          && request.resource.data.details.amountPaise > 0
+          && request.resource.data.details.amountPaise <= 1000000000
+          && request.resource.data.details.date is string
+          && request.resource.data.details.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && request.resource.data.details.paidBy is string
+          && request.resource.data.details.payerName is string
+          && request.resource.data.details.payerName.size() <= 80
+          && request.resource.data.details.notes is string
+          && request.resource.data.details.notes.size() <= 200
+          && (
+            (
+              request.resource.data.action == 'expense_added'
+              && !exists(expenseDoc(hid, request.resource.data.entityId))
+              && existsAfter(expenseDoc(hid, request.resource.data.entityId))
+              && auditDetailsMatch(
+                request.resource.data.details,
+                getAfter(expenseDoc(hid, request.resource.data.entityId)).data
+              )
+              && (
+                getAfter(expenseDoc(hid, request.resource.data.entityId)).data.paidBy == uid()
+                || isAdmin(hid)
+              )
+            )
+            ||
+            (
+              request.resource.data.action == 'expense_updated'
+              && exists(expenseDoc(hid, request.resource.data.entityId))
+              && existsAfter(expenseDoc(hid, request.resource.data.entityId))
+              && auditDetailsMatch(
+                request.resource.data.details,
+                getAfter(expenseDoc(hid, request.resource.data.entityId)).data
+              )
+              && (
+                get(expenseDoc(hid, request.resource.data.entityId)).data.paidBy == uid()
+                || isAdmin(hid)
+              )
+            )
+            ||
+            (
+              request.resource.data.action == 'expense_deleted'
+              && exists(expenseDoc(hid, request.resource.data.entityId))
+              && !existsAfter(expenseDoc(hid, request.resource.data.entityId))
+              && auditDetailsMatch(
+                request.resource.data.details,
+                get(expenseDoc(hid, request.resource.data.entityId)).data
+              )
+              && (
+                get(expenseDoc(hid, request.resource.data.entityId)).data.paidBy == uid()
+                || isAdmin(hid)
+              )
+            )
+          );
+        allow update, delete: if false;
       }
     }
   }

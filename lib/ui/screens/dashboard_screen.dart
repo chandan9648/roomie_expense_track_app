@@ -12,6 +12,7 @@ import '../../data/households.dart';
 import '../../state/household_controller.dart';
 import '../theme.dart';
 import '../widgets/confirm_dialog.dart';
+import '../widgets/activity_panel.dart';
 import '../widgets/expense_form_sheet.dart';
 import '../widgets/expense_list.dart';
 import '../widgets/export_sheet.dart';
@@ -26,7 +27,7 @@ import 'simple_screens.dart';
 
 const int _recentCount = 5;
 
-enum DashTab { overview, expenses, settle, flat }
+enum DashTab { overview, expenses, settle, flat, activity }
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({
@@ -76,6 +77,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     showExpenseForm(
       context,
       householdId: widget.household.id,
+      actor: widget.user,
       expense: expense,
       members: widget.state.members,
       currentUid: widget.user.uid,
@@ -94,7 +96,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         confirmLabel: 'Delete expense',
         onConfirm: () async {
           setState(() => _error = '');
-          await removeExpense(widget.household.id, expense.id);
+          await removeExpense(widget.household.id, expense, widget.user);
           _setNotice('Expense deleted.');
         },
       ),
@@ -111,13 +113,20 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final user = widget.user;
 
     final months = monthsWithData(expenses.map((e) => e.date));
-    final visible = expenses.where((e) => matchesMonth(e.date, _month)).toList();
+    final visible =
+        expenses.where((e) => matchesMonth(e.date, _month)).toList();
 
     // The settlement is derived purely from the selected month, which is what
     // makes month-end accounting work without ever deleting history.
     final settlement = calculateSettlement(
-      [for (final m in members) SettlementMember(uid: m.uid, name: m.displayName)],
-      [for (final e in visible) SettlementExpense(paidBy: e.paidBy, amountPaise: e.amountPaise)],
+      [
+        for (final m in members)
+          SettlementMember(uid: m.uid, name: m.displayName)
+      ],
+      [
+        for (final e in visible)
+          SettlementExpense(paidBy: e.paidBy, amountPaise: e.amountPaise)
+      ],
     );
 
     Balance? mine;
@@ -130,16 +139,22 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
     // A former roommate can be chosen in one month and have no history in the
     // next — fall back to everyone rather than show a blank control.
-    final selectedPayer = _payer != allPayers && !breakdown.any((p) => p.uid == _payer)
-        ? allPayers
-        : _payer;
+    final selectedPayer =
+        _payer != allPayers && !breakdown.any((p) => p.uid == _payer)
+            ? allPayers
+            : _payer;
 
-    final listed = visible.where((e) => matchesPayer(e, selectedPayer)).toList();
+    final listed =
+        visible.where((e) => matchesPayer(e, selectedPayer)).toList();
 
     /// What the export sheet opens on: the month on screen, or all history.
     DateRange exportRange() {
       if (_month != allTime) return monthRange(_month);
-      final dates = expenses.map((e) => e.date).where((d) => d.isNotEmpty).toList()..sort();
+      final dates = expenses
+          .map((e) => e.date)
+          .where((d) => d.isNotEmpty)
+          .toList()
+        ..sort();
       final today = todayISO();
       final latest = dates.isEmpty ? null : dates.last;
       return DateRange(
@@ -150,7 +165,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
     }
 
     final monthLabel = formatMonthKey(_month);
-    final periodSubtitle = _month == allTime ? 'Every expense ever logged' : '$monthLabel only';
+    final periodSubtitle =
+        _month == allTime ? 'Every expense ever logged' : '$monthLabel only';
     final firstName = (user.displayName ?? 'roomie').split(' ').first;
 
     Widget body;
@@ -205,7 +221,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 breakdown: breakdown,
                 totalPaise: totalPaise(visible),
                 entryCount: visible.length,
-                periodLabel: _month == allTime ? 'all spending' : '$monthLabel spending',
+                periodLabel:
+                    _month == allTime ? 'all spending' : '$monthLabel spending',
                 onExport: () => showExportSheet(
                   context,
                   expenses: expenses,
@@ -231,7 +248,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
               onDelete: _confirmDelete,
               action: Padding(
                 padding: const EdgeInsets.only(left: 8),
-                child: AppButton(label: 'Add', icon: Icons.add, onPressed: () => _openForm(null)),
+                child: AppButton(
+                    label: 'Add',
+                    icon: Icons.add,
+                    onPressed: () => _openForm(null)),
               ),
               emptyDescription: selectedPayer != allPayers
                   ? 'Nothing was logged by this roommate in $monthLabel.'
@@ -256,7 +276,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   ],
                 ),
               )
-            : SettlementPanel(settlement: settlement, month: _month, currentUid: user.uid);
+            : SettlementPanel(
+                settlement: settlement, month: _month, currentUid: user.uid);
       case DashTab.flat:
         body = HouseholdPanel(
           household: household,
@@ -264,6 +285,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
           me: me,
           profile: state.profile,
           onNotice: _setNotice,
+        );
+      case DashTab.activity:
+        body = ActivityPanel(
+          logs: state.auditLogs,
+          loading: state.auditLogsLoading,
+          error: state.auditLogsError,
         );
     }
 
@@ -281,9 +308,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   Text(household.name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                      style: const TextStyle(
+                          fontSize: 16, fontWeight: FontWeight.w700)),
                   const Text('RoomieHisab · live',
-                      style: TextStyle(fontSize: 12, color: AppColors.slate500)),
+                      style:
+                          TextStyle(fontSize: 12, color: AppColors.slate500)),
                 ],
               ),
             ),
@@ -292,10 +321,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
         actions: [
           AppIconButton(
             icon: _copied ? Icons.check : Icons.copy_outlined,
-            tooltip: 'Copy invite code (${formatInviteCode(household.inviteCode)})',
+            tooltip:
+                'Copy invite code (${formatInviteCode(household.inviteCode)})',
             onPressed: _copyCode,
           ),
-          AppIconButton(icon: Icons.logout, tooltip: 'Sign out', onPressed: () => confirmSignOut(context, widget.onSignOut)),
+          AppIconButton(
+              icon: Icons.logout,
+              tooltip: 'Sign out',
+              onPressed: () => confirmSignOut(context, widget.onSignOut)),
           const SizedBox(width: 8),
         ],
         bottom: const PreferredSize(
@@ -309,7 +342,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
           padding: const EdgeInsets.fromLTRB(16, 20, 16, 100),
           children: [
             Text('Hey $firstName',
-                style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
+                style:
+                    const TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
             const SizedBox(height: 2),
             Text(
               '${members.length} ${members.length == 1 ? 'roommate' : 'roommates'} · updates live for everyone',
@@ -357,7 +391,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
         onDestinationSelected: (i) => setState(() => _tab = DashTab.values[i]),
         destinations: const [
           NavigationDestination(
-              icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Home'),
+              icon: Icon(Icons.home_outlined),
+              selectedIcon: Icon(Icons.home),
+              label: 'Home'),
           NavigationDestination(
               icon: Icon(Icons.receipt_long_outlined),
               selectedIcon: Icon(Icons.receipt_long),
@@ -367,7 +403,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
               selectedIcon: Icon(Icons.handshake),
               label: 'Settle'),
           NavigationDestination(
-              icon: Icon(Icons.group_outlined), selectedIcon: Icon(Icons.group), label: 'Flat'),
+              icon: Icon(Icons.group_outlined),
+              selectedIcon: Icon(Icons.group),
+              label: 'Flat'),
+          NavigationDestination(
+              icon: Icon(Icons.history_outlined),
+              selectedIcon: Icon(Icons.history),
+              label: 'Activity'),
         ],
       ),
     );

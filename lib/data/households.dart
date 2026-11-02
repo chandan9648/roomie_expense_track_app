@@ -28,7 +28,10 @@ DocumentReference<Map<String, dynamic>> memberRef(String id, String uid) =>
     membersRef(id).doc(uid);
 CollectionReference<Map<String, dynamic>> expensesRef(String id) =>
     _db.collection('households').doc(id).collection('expenses');
-DocumentReference<Map<String, dynamic>> expenseRef(String id, String expenseId) =>
+CollectionReference<Map<String, dynamic>> auditLogsRef(String id) =>
+    _db.collection('households').doc(id).collection('auditLogs');
+DocumentReference<Map<String, dynamic>> expenseRef(
+        String id, String expenseId) =>
     expensesRef(id).doc(expenseId);
 DocumentReference<Map<String, dynamic>> profileRef(String uid) =>
     _db.collection('users').doc(uid);
@@ -61,7 +64,8 @@ Future<UserProfile> ensureProfile(User user) async {
 
   // Keep the display name and avatar in step with the Google account without
   // disturbing household membership.
-  await withTimeout(ref.set(_identity(user), SetOptions(merge: true)), 'refresh your profile');
+  await withTimeout(ref.set(_identity(user), SetOptions(merge: true)),
+      'refresh your profile');
   return UserProfile.fromMap({...?snap.data(), ..._identity(user)});
 }
 
@@ -169,7 +173,8 @@ Future<JoinResult> joinHouseholdByCode(User user, String rawCode) async {
   final code = normaliseInviteCode(rawCode);
   final invite = await lookupInvite(code);
   if (invite == null) {
-    throw const AppError('That invite code does not exist. Check it with your roommate.');
+    throw const AppError(
+        'That invite code does not exist. Check it with your roommate.');
   }
 
   if (await _alreadyJoined(invite.householdId, user.uid)) {
@@ -281,7 +286,8 @@ Future<String?> leaveHousehold(
   List<String> joinedHouseholdIds,
 ) async {
   if (household.createdBy == uid && memberCount > 1) {
-    throw const AppError('Make another roommate an admin before you leave this household.');
+    throw const AppError(
+        'Make another roommate an admin before you leave this household.');
   }
 
   String? nextActive;
@@ -307,7 +313,8 @@ Future<String?> leaveHousehold(
 }
 
 /// Promotes or demotes a roommate. Admins only, enforced by rules.
-Future<void> setMemberRole(String householdId, String memberUid, MemberRole role) =>
+Future<void> setMemberRole(
+        String householdId, String memberUid, MemberRole role) =>
     withTimeout(
       memberRef(householdId, memberUid).update({'role': role.name}),
       'change that role',
@@ -341,13 +348,84 @@ Future<Map<String, String>> fetchHouseholdNames(List<String> ids) async {
 
 /* ----------------------------------------------------------- Expenses -- */
 
-Future<void> createExpense(String householdId, ExpenseData data) =>
-    withTimeout(expensesRef(householdId).add(data.toMap()), 'save the expense');
+Map<String, dynamic> _auditEntry({
+  required User actor,
+  required String action,
+  required String entityId,
+  required String summary,
+  required ExpenseData expense,
+}) =>
+    {
+      'actorUid': actor.uid,
+      'actorName': safeMemberName(actor.displayName, actor.email ?? 'Roommate'),
+      'actorEmail': actor.email ?? '',
+      'action': action,
+      'entityId': entityId,
+      'summary': summary,
+      'timestamp': DateTime.now().millisecondsSinceEpoch,
+      'details': {
+        'description': expense.description,
+        'amountPaise': expense.amountPaise,
+        'date': expense.date,
+        'paidBy': expense.paidBy,
+        'payerName': expense.payerName,
+        'notes': expense.notes,
+      },
+    };
+
+Future<void> createExpense(
+    String householdId, ExpenseData data, User actor) async {
+  final expense = expensesRef(householdId).doc();
+  final audit = auditLogsRef(householdId).doc();
+  final batch = _db.batch()
+    ..set(expense, data.toMap())
+    ..set(
+        audit,
+        _auditEntry(
+          actor: actor,
+          action: 'expense_added',
+          entityId: expense.id,
+          summary:
+              'Added ${data.description} (${data.payerName}, ${data.amountPaise} paise)',
+          expense: data,
+        ));
+  await withTimeout(batch.commit(), 'save the expense');
+}
 
 /// Overwrites an expense. `createdAt` is carried over from the original so
 /// editing an old entry does not jump it to the top of the list.
-Future<void> saveExpense(String householdId, String expenseId, ExpenseData data) =>
-    withTimeout(expenseRef(householdId, expenseId).set(data.toMap()), 'update the expense');
+Future<void> saveExpense(
+    String householdId, String expenseId, ExpenseData data, User actor) async {
+  final audit = auditLogsRef(householdId).doc();
+  final batch = _db.batch()
+    ..set(expenseRef(householdId, expenseId), data.toMap())
+    ..set(
+        audit,
+        _auditEntry(
+          actor: actor,
+          action: 'expense_updated',
+          entityId: expenseId,
+          summary:
+              'Updated ${data.description} (${data.payerName}, ${data.amountPaise} paise)',
+          expense: data,
+        ));
+  await withTimeout(batch.commit(), 'update the expense');
+}
 
-Future<void> removeExpense(String householdId, String expenseId) =>
-    withTimeout(expenseRef(householdId, expenseId).delete(), 'delete the expense');
+Future<void> removeExpense(
+    String householdId, Expense expense, User actor) async {
+  final audit = auditLogsRef(householdId).doc();
+  final batch = _db.batch()
+    ..delete(expenseRef(householdId, expense.id))
+    ..set(
+        audit,
+        _auditEntry(
+          actor: actor,
+          action: 'expense_deleted',
+          entityId: expense.id,
+          summary:
+              'Deleted ${expense.description} (${expense.payerName}, ${expense.amountPaise} paise)',
+          expense: expense,
+        ));
+  await withTimeout(batch.commit(), 'delete the expense');
+}

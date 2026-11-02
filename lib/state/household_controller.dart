@@ -44,9 +44,12 @@ class HouseholdController extends GetxController {
   Household? _household;
   List<Member> _members = const [];
   List<Expense> _expenses = const [];
+  List<AuditLog> _auditLogs = const [];
   bool _householdLoading = false;
   bool _membersLoaded = false;
   bool _expensesLoaded = false;
+  bool _auditLogsLoaded = false;
+  String _auditLogsError = '';
   String _householdError = '';
   bool _accessDenied = false;
 
@@ -64,6 +67,9 @@ class HouseholdController extends GetxController {
   Household? get household => _household;
   List<Member> get members => _members;
   List<Expense> get expenses => _expenses;
+  List<AuditLog> get auditLogs => _auditLogs;
+  bool get auditLogsLoading => _activeId != null && !_auditLogsLoaded;
+  String get auditLogsError => _auditLogsError;
 
   /// True while we still do not know whether the user has a household.
   bool get loading =>
@@ -188,9 +194,12 @@ class HouseholdController extends GetxController {
       _household = null;
       _members = const [];
       _expenses = const [];
+      _auditLogs = const [];
       _householdLoading = false;
       _membersLoaded = false;
       _expensesLoaded = false;
+      _auditLogsLoaded = false;
+      _auditLogsError = '';
       _householdError = '';
       _accessDenied = false;
       return;
@@ -202,6 +211,8 @@ class HouseholdController extends GetxController {
     _householdLoading = true;
     _membersLoaded = false;
     _expensesLoaded = false;
+    _auditLogsLoaded = false;
+    _auditLogsError = '';
     _householdError = '';
     _accessDenied = false;
 
@@ -213,6 +224,8 @@ class HouseholdController extends GetxController {
       _householdLoading = false;
       _membersLoaded = true;
       _expensesLoaded = true;
+      _auditLogsLoaded = true;
+      _auditLogsError = describeError(caught);
       update();
     }
 
@@ -245,6 +258,23 @@ class HouseholdController extends GetxController {
           _expensesLoaded = true;
           update();
         }, onError: (Object e) => fail(e)),
+        auditLogsRef(householdId)
+            .orderBy('timestamp', descending: true)
+            .limit(100)
+            .snapshots()
+            .listen((snap) {
+          if (gen != _householdGen) return;
+          _auditLogs =
+              snap.docs.map((d) => AuditLog.fromMap(d.id, d.data())).toList();
+          _auditLogsLoaded = true;
+          _auditLogsError = '';
+          update();
+        }, onError: (Object e) {
+          if (gen != _householdGen) return;
+          _auditLogsError = describeError(e);
+          _auditLogsLoaded = true;
+          update();
+        }),
       ]);
     }
 
