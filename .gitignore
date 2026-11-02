@@ -22,3 +22,5 @@ android/app/.cxx/
 android/key.properties
 android/app/*.jks
 android/app/*.keystore
+
+privacy-policy.html

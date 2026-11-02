@@ -64,8 +64,8 @@ pw.Widget _hairline({PdfColor color = _rule, double width = 0.5}) =>
 
 Future<Uint8List> buildReportPdf(Report report, ReportMeta meta) async {
   final doc = pw.Document(
-    title: _w('RoomieHisab expenses · ${describeRange(report.range)}'),
-    author: 'RoomieHisab',
+    title: _w('Rommie Expense · ${describeRange(report.range)}'),
+    author: 'Rommie Expense',
   );
 
   final roommates = report.breakdown.where((p) => p.active).length;
@@ -85,7 +85,7 @@ Future<Uint8List> buildReportPdf(Report report, ReportMeta meta) async {
               child: pw.Column(
                 crossAxisAlignment: pw.CrossAxisAlignment.start,
                 children: [
-                  pw.Text('RoomieHisab',
+                  pw.Text('Rommie Expense',
                       style: _style(19, bold: true, color: PdfColors.white)),
                   pw.SizedBox(height: 4),
                   pw.Text(_w(meta.householdName),
@@ -263,7 +263,7 @@ Future<Uint8List> buildReportPdf(Report report, ReportMeta meta) async {
             mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
             children: [
               pw.Text(
-                _w('Generated on ${formatDateISO(todayISO(meta.generatedAt))} · RoomieHisab'),
+                _w('Generated on ${formatDateISO(todayISO(meta.generatedAt))} · Rommie Expense'),
                 style: _style(8, color: _muted),
               ),
               pw.Text('Page ${context.pageNumber} of ${context.pagesCount}',

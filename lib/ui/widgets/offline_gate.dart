@@ -121,7 +121,7 @@ class _OfflineScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 8),
                   const Text(
-                    'RoomieHisab needs the internet to sync your household. '
+                    'Rommie Expense needs the internet to sync your household. '
                     'Turn on mobile data or Wi-Fi — we\'ll reconnect automatically.',
                     textAlign: TextAlign.center,
                     style: TextStyle(color: AppColors.slate600, height: 1.45),

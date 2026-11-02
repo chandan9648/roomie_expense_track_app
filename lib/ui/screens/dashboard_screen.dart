@@ -381,7 +381,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                           fontSize: 16, fontWeight: FontWeight.w700)),
-                  const Text('RoomieHisab · live',
+                  const Text('Rommie Expense · live',
                       style:
                           TextStyle(fontSize: 12, color: AppColors.slate500)),
                 ],

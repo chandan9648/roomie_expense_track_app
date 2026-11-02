@@ -246,7 +246,7 @@ class _SignInScreenState extends State<SignInScreen> {
         children: [
           const LogoMark(),
           const SizedBox(height: 24),
-          const Text('ROOMIEHISAB',
+          const Text('ROMMIE EXPENSE',
               style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,

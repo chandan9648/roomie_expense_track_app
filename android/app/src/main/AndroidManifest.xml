@@ -6,7 +6,7 @@
         android:maxSdkVersion="28"/>
 
     <application
-        android:label="RoomieHisab"
+        android:label="Rommie Expense"
         android:name="${applicationName}"
         android:icon="@drawable/wallet_splash"
         android:roundIcon="@drawable/wallet_splash">

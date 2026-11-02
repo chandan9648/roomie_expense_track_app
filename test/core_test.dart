@@ -249,7 +249,7 @@ void main() {
       expect(one.count, 1);
       expect(one.breakdown, hasLength(3));
       expect(reportFilename(one, 'pdf'),
-          'roomie-hisab-asha-2026-10-01-to-2026-10-31.pdf');
+          'rommie-expense-asha-2026-10-01-to-2026-10-31.pdf');
     });
   });
 

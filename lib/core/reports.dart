@@ -190,12 +190,12 @@ String payerLabel(String payer, List<Member> members,
   return 'Former roommate';
 }
 
-/// A filesystem-safe name: "roomie-hisab-expenses-2026-10-01-to-2026-10-31.pdf"
+/// A filesystem-safe name: "rommie-expense-2026-10-01-to-2026-10-31.pdf"
 String reportFilename(Report report, String extension) {
   var scope = report.scope
       .toLowerCase()
       .replaceAll(RegExp(r'[^a-z0-9]+'), '-')
       .replaceAll(RegExp(r'^-|-$'), '');
   if (scope.isEmpty) scope = 'expenses';
-  return 'roomie-hisab-$scope-${report.range.startISO}-to-${report.range.endISO}.$extension';
+  return 'rommie-expense-$scope-${report.range.startISO}-to-${report.range.endISO}.$extension';
 }

@@ -56,7 +56,7 @@ class RoomieHisabApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return GetMaterialApp(
-      title: 'RoomieHisab',
+      title: 'Rommie Expense',
       debugShowCheckedModeBanner: false,
       theme: buildTheme(),
       // Only a configured app has a Firebase to build the controllers on.
