@@ -20,23 +20,23 @@ class _SplashScreenState extends State<SplashScreen>
     with SingleTickerProviderStateMixin {
   late final AnimationController _intro = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 1400),
+    duration: const Duration(milliseconds: 1150),
   )..forward();
 
   late final Animation<double> _logoScale = CurvedAnimation(
     parent: _intro,
-    curve: const Interval(0, 0.55, curve: Curves.elasticOut),
-  ).drive(Tween(begin: 0.4, end: 1));
+    curve: const Interval(0, 0.62, curve: Curves.easeOutBack),
+  ).drive(Tween(begin: 0.78, end: 1));
   late final Animation<double> _logoFade = CurvedAnimation(
-      parent: _intro, curve: const Interval(0, 0.3, curve: Curves.easeOut));
+      parent: _intro, curve: const Interval(0, 0.34, curve: Curves.easeOut));
   late final Animation<double> _textFade = CurvedAnimation(
-      parent: _intro, curve: const Interval(0.35, 0.75, curve: Curves.easeOut));
+      parent: _intro, curve: const Interval(0.24, 0.68, curve: Curves.easeOut));
   late final Animation<Offset> _textSlide = CurvedAnimation(
     parent: _intro,
-    curve: const Interval(0.35, 0.75, curve: Curves.easeOutCubic),
-  ).drive(Tween(begin: const Offset(0, 0.4), end: Offset.zero));
+    curve: const Interval(0.24, 0.68, curve: Curves.easeOutCubic),
+  ).drive(Tween(begin: const Offset(0, 0.18), end: Offset.zero));
   late final Animation<double> _footerFade = CurvedAnimation(
-      parent: _intro, curve: const Interval(0.7, 1, curve: Curves.easeOut));
+      parent: _intro, curve: const Interval(0.5, 0.9, curve: Curves.easeOut));
 
   @override
   void dispose() {
@@ -64,7 +64,24 @@ class _SplashScreenState extends State<SplashScreen>
                   gradient: LinearGradient(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
-                    colors: [AppColors.indigo600, AppColors.indigo700],
+                    colors: [
+                      Color(0xFF5B4CF6),
+                      AppColors.indigo600,
+                      Color(0xFF312E81),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            const Positioned.fill(
+              child: IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: RadialGradient(
+                      center: Alignment(0, -0.22),
+                      radius: 0.78,
+                      colors: [Color(0x443EA5FF), Color(0x003EA5FF)],
+                    ),
                   ),
                 ),
               ),
@@ -103,6 +120,12 @@ class _SplashScreenState extends State<SplashScreen>
                                   color: Colors.black.withValues(alpha: 0.25),
                                   blurRadius: 30,
                                   offset: const Offset(0, 14),
+                                ),
+                                BoxShadow(
+                                  color: const Color(0xFF8B83FF)
+                                      .withValues(alpha: 0.32),
+                                  blurRadius: 48,
+                                  spreadRadius: 2,
                                 ),
                               ],
                             ),
@@ -154,7 +177,7 @@ class _SplashScreenState extends State<SplashScreen>
               child: SafeArea(
                 top: false,
                 child: Padding(
-                  padding: const EdgeInsets.only(bottom: 40),
+                  padding: const EdgeInsets.only(bottom: 28),
                   child: FadeTransition(
                     opacity: _footerFade,
                     child: Column(
@@ -205,8 +228,8 @@ class _Ring extends StatelessWidget {
         height: diameter,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          color: Colors.white.withValues(alpha: 0.05),
-          border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+          color: Colors.white.withValues(alpha: 0.055),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.10)),
         ),
       ),
     );

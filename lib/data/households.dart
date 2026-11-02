@@ -10,11 +10,14 @@
 /// exact code and never `list`.
 library;
 
+import 'dart:convert';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 import '../core/errors.dart';
 import '../core/invite.dart';
+import '../core/settlements.dart';
 import '../core/types.dart';
 import '../core/validation.dart';
 
@@ -30,6 +33,8 @@ CollectionReference<Map<String, dynamic>> expensesRef(String id) =>
     _db.collection('households').doc(id).collection('expenses');
 CollectionReference<Map<String, dynamic>> auditLogsRef(String id) =>
     _db.collection('households').doc(id).collection('auditLogs');
+CollectionReference<Map<String, dynamic>> settlementRecordsRef(String id) =>
+    _db.collection('households').doc(id).collection('settlementRecords');
 DocumentReference<Map<String, dynamic>> expenseRef(
         String id, String expenseId) =>
     expensesRef(id).doc(expenseId);
@@ -428,4 +433,138 @@ Future<void> removeExpense(
           expense: expense,
         ));
   await withTimeout(batch.commit(), 'delete the expense');
+}
+
+/// Archives and removes all expenses in an inclusive date range as one
+/// transaction. Firestore limits a transaction to 500 writes, so we reject
+/// ranges that cannot be committed atomically before writing anything.
+Future<void> startSettlementCycle({
+  required String householdId,
+  required String startDate,
+  required String endDate,
+  required User actor,
+}) async {
+  final recordRef = settlementRecordsRef(householdId).doc();
+  final query = expensesRef(householdId)
+      .where('date', isGreaterThanOrEqualTo: startDate)
+      .where('date', isLessThanOrEqualTo: endDate);
+  final expenseSnapshot =
+      await withTimeout(query.get(), 'load expenses for settlement');
+  if (expenseSnapshot.docs.isEmpty) {
+    throw const AppError('There are no expenses in that date range.');
+  }
+  if (expenseSnapshot.docs.length > 499) {
+    throw const AppError(
+      'This range contains too many expenses to settle atomically. Choose a shorter date range (up to 499 expenses).',
+    );
+  }
+  final memberSnapshot = await withTimeout(
+      membersRef(householdId).get(), 'load household members for settlement');
+
+  await withTimeout(_db.runTransaction((transaction) async {
+    final currentExpenses = <DocumentSnapshot<Map<String, dynamic>>>[];
+    for (final original in expenseSnapshot.docs) {
+      final current = await transaction.get(original.reference);
+      if (!current.exists) {
+        throw const AppError(
+            'An expense changed while this cycle was being prepared. Please try again.');
+      }
+      final currentDate = current.data()?['date'];
+      if (currentDate is! String ||
+          currentDate.compareTo(startDate) < 0 ||
+          currentDate.compareTo(endDate) > 0) {
+        throw const AppError(
+            'An expense date changed while this cycle was being prepared. Please try again.');
+      }
+      currentExpenses.add(current);
+    }
+    final members = <Member>[];
+    for (final original in memberSnapshot.docs) {
+      final current = await transaction.get(original.reference);
+      if (current.exists && current.data() != null) {
+        members.add(Member.fromMap(current.id, current.data()!));
+      }
+    }
+    members.sort((a, b) => a.uid.compareTo(b.uid));
+    if (members.isEmpty) {
+      throw const AppError(
+          'Add a roommate before starting a settlement cycle.');
+    }
+
+    final archivedExpenses = currentExpenses.map((doc) {
+      final data = doc.data();
+      if (data == null) {
+        throw const AppError(
+            'An expense is missing. Please try the settlement again.');
+      }
+      return <String, dynamic>{'id': doc.id, ...data};
+    }).toList()
+      ..sort((a, b) {
+        final dateOrder = (a['date'] as String).compareTo(b['date'] as String);
+        return dateOrder != 0
+            ? dateOrder
+            : (a['id'] as String).compareTo(b['id'] as String);
+      });
+
+    // Documents have a 1 MiB limit. Fail with a clear message before the
+    // transaction writes if a large notes-heavy history exceeds a safe size.
+    if (utf8.encode(jsonEncode(archivedExpenses)).length > 700000) {
+      throw const AppError(
+        'These expense details are too large for one settlement record. Choose a shorter date range.',
+      );
+    }
+
+    final settlement = calculateSettlement(
+      [
+        for (final member in members)
+          SettlementMember(uid: member.uid, name: member.displayName),
+      ],
+      [
+        for (final expense in archivedExpenses)
+          SettlementExpense(
+            paidBy: expense['paidBy'] as String? ?? '',
+            amountPaise: expense['amountPaise'] as num? ?? 0,
+          ),
+      ],
+    );
+    final totalPaise = archivedExpenses.fold<int>(
+      0,
+      (total, expense) =>
+          total + ((expense['amountPaise'] as num?)?.round() ?? 0),
+    );
+    final settledAt = DateTime.now().millisecondsSinceEpoch;
+    final memberSnapshots = [
+      for (final member in members)
+        {'uid': member.uid, 'displayName': member.displayName},
+    ];
+    final transferSnapshots = [
+      for (final transfer in settlement.transfers)
+        {
+          'fromUid': transfer.fromUid,
+          'fromName': transfer.fromName,
+          'toUid': transfer.toUid,
+          'toName': transfer.toName,
+          'amountPaise': transfer.amountPaise,
+        },
+    ];
+
+    transaction.set(recordRef, {
+      'startDate': startDate,
+      'endDate': endDate,
+      'totalPaise': totalPaise,
+      'expenseCount': archivedExpenses.length,
+      'settledAt': settledAt,
+      'actorUid': actor.uid,
+      'actorName': safeMemberName(actor.displayName, actor.email ?? 'Roommate'),
+      'actorEmail': actor.email ?? '',
+      'expenses': archivedExpenses,
+      'members': memberSnapshots,
+      'transfers': transferSnapshots,
+      'ignoredExpenseCount': settlement.ignored.count,
+      'ignoredExpensePaise': settlement.ignored.totalPaise,
+    });
+    for (final doc in currentExpenses) {
+      transaction.delete(doc.reference);
+    }
+  }), 'settle the selected date range');
 }

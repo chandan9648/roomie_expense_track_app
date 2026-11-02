@@ -1,8 +1,5 @@
-// Firebase configuration for RoomieHisab (project: roomiehisab).
-//
-// The web values below are the same public config the Next.js app used.
-// The Android values match android/app/google-services.json; if the Android
-// app is re-registered, update both (`flutterfire configure` does it for you).
+// Firebase configuration for RoomieHisab.
+// Android values match android/app/google-services.json.
 // ignore_for_file: type=lint
 import 'package:firebase_core/firebase_core.dart' show FirebaseOptions;
 import 'package:flutter/foundation.dart'
@@ -21,6 +18,7 @@ class DefaultFirebaseOptions {
     }
   }
 
+  // Existing web app configuration.
   static const FirebaseOptions web = FirebaseOptions(
     apiKey: 'AIzaSyD2SCfk6CCkr3qswPaH8Rvt_BboukKTiJE',
     appId: '1:777022404684:web:f1638b9dbde14bdbd31ce9',
@@ -30,14 +28,11 @@ class DefaultFirebaseOptions {
     storageBucket: 'roomiehisab.firebasestorage.app',
   );
 
-  /// Values from android/app/google-services.json (com.roomiehisab.app).
-
   static const FirebaseOptions android = FirebaseOptions(
-    apiKey: 'AIzaSyBeTN0XmZQ0p0g6vjAt_iCujpg_sEU63aA',
-    appId: '1:777022404684:android:ff26160f2087592ad31ce9',
-    messagingSenderId: '777022404684',
-    projectId: 'roomiehisab',
-    databaseURL: 'https://roomiehisab-default-rtdb.firebaseio.com',
-    storageBucket: 'roomiehisab.firebasestorage.app',
+    apiKey: 'AIzaSyCGTvej5GzRcStYzJivCXX_1nX2_GD46G4',
+    appId: '1:239850930811:android:eee7fcad508e4fc3e818de',
+    messagingSenderId: '239850930811',
+    projectId: 'roomiehisab-app',
+    storageBucket: 'roomiehisab-app.firebasestorage.app',
   );
 }

@@ -45,11 +45,14 @@ class HouseholdController extends GetxController {
   List<Member> _members = const [];
   List<Expense> _expenses = const [];
   List<AuditLog> _auditLogs = const [];
+  List<SettlementRecord> _settlementRecords = const [];
   bool _householdLoading = false;
   bool _membersLoaded = false;
   bool _expensesLoaded = false;
   bool _auditLogsLoaded = false;
+  bool _settlementRecordsLoaded = false;
   String _auditLogsError = '';
+  String _settlementRecordsError = '';
   String _householdError = '';
   bool _accessDenied = false;
 
@@ -68,8 +71,42 @@ class HouseholdController extends GetxController {
   List<Member> get members => _members;
   List<Expense> get expenses => _expenses;
   List<AuditLog> get auditLogs => _auditLogs;
+  List<AuditLog> get activityLogs {
+    final items = [
+      ..._auditLogs,
+      for (final record in _settlementRecords)
+        AuditLog(
+          id: record.id,
+          actorUid: record.actorUid,
+          actorName: record.actorName,
+          actorEmail: record.actorEmail,
+          action: 'settlement_cycle_started',
+          entityId: record.id,
+          summary:
+              'Started a settlement cycle for ${record.startDate} to ${record.endDate} (${record.expenseCount} expenses)',
+          timestamp: record.settledAt,
+          details: {
+            'startDate': record.startDate,
+            'endDate': record.endDate,
+            'amountPaise': record.totalPaise,
+            'expenseCount': record.expenseCount,
+          },
+        ),
+    ]..sort((a, b) => b.timestamp.compareTo(a.timestamp));
+    return items;
+  }
+
+  bool get activityLogsLoading =>
+      _activeId != null && (!_auditLogsLoaded || !_settlementRecordsLoaded);
+  String get activityLogsError =>
+      _auditLogsError.isNotEmpty ? _auditLogsError : _settlementRecordsError;
+
   bool get auditLogsLoading => _activeId != null && !_auditLogsLoaded;
   String get auditLogsError => _auditLogsError;
+  List<SettlementRecord> get settlementRecords => _settlementRecords;
+  bool get settlementRecordsLoading =>
+      _activeId != null && !_settlementRecordsLoaded;
+  String get settlementRecordsError => _settlementRecordsError;
 
   /// True while we still do not know whether the user has a household.
   bool get loading =>
@@ -195,11 +232,14 @@ class HouseholdController extends GetxController {
       _members = const [];
       _expenses = const [];
       _auditLogs = const [];
+      _settlementRecords = const [];
       _householdLoading = false;
       _membersLoaded = false;
       _expensesLoaded = false;
       _auditLogsLoaded = false;
+      _settlementRecordsLoaded = false;
       _auditLogsError = '';
+      _settlementRecordsError = '';
       _householdError = '';
       _accessDenied = false;
       return;
@@ -212,7 +252,9 @@ class HouseholdController extends GetxController {
     _membersLoaded = false;
     _expensesLoaded = false;
     _auditLogsLoaded = false;
+    _settlementRecordsLoaded = false;
     _auditLogsError = '';
+    _settlementRecordsError = '';
     _householdError = '';
     _accessDenied = false;
 
@@ -226,6 +268,8 @@ class HouseholdController extends GetxController {
       _expensesLoaded = true;
       _auditLogsLoaded = true;
       _auditLogsError = describeError(caught);
+      _settlementRecordsLoaded = true;
+      _settlementRecordsError = describeError(caught);
       update();
     }
 
@@ -273,6 +317,23 @@ class HouseholdController extends GetxController {
           if (gen != _householdGen) return;
           _auditLogsError = describeError(e);
           _auditLogsLoaded = true;
+          update();
+        }),
+        settlementRecordsRef(householdId)
+            .orderBy('settledAt', descending: true)
+            .snapshots()
+            .listen((snap) {
+          if (gen != _householdGen) return;
+          _settlementRecords = snap.docs
+              .map((d) => SettlementRecord.fromMap(d.id, d.data()))
+              .toList();
+          _settlementRecordsLoaded = true;
+          _settlementRecordsError = '';
+          update();
+        }, onError: (Object e) {
+          if (gen != _householdGen) return;
+          _settlementRecordsError = describeError(e);
+          _settlementRecordsLoaded = true;
           update();
         }),
       ]);

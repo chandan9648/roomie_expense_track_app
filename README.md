@@ -55,7 +55,7 @@ flutter pub get
 
 ### 3. Firebase me Android app jodo (ek baar, zaroori)
 1. Firebase console → project **roomiehisab** → Project settings → *Your apps* → **Add app → Android**
-2. Package name: `com.roomiehisab.app`
+2. Package name: `com.roomiehisab_app`
 3. SHA-1 aur SHA-256 dono add karo (yeh `android/app/roomiehisab-release.jks` wali key ke hain):
    - SHA-1: `75:51:CA:E0:15:F9:DB:37:83:75:53:4B:82:72:F6:C8:B9:F5:10:D1`
    - SHA-256: `6A:7B:FC:92:F9:C3:A9:B1:85:73:6F:14:99:56:E6:C9:95:9E:A7:B7:5E:76:8F:B2:6D:BA:DB:BF:8C:DF:37:87`
@@ -82,7 +82,7 @@ Play Store/Indus ke liye AAB: `flutter build appbundle --release`.
 ## Signing (important)
 
 `android/key.properties` + `android/app/roomiehisab-release.jks` se release APK sign hota hai.
-Yeh **wahi key** hai jisse pehla RoomieHisab APK sign hua tha, isliye package name `com.roomiehisab.app` same
+Yeh **wahi key** hai jisse pehla RoomieHisab APK sign hua tha, isliye package name `com.roomiehisab_app` same
 rakha hai aur version `1.1.0+2` hai — Indus isse pichhle app ka **update** maanega.
 Dono files `.gitignore` me hain — inhe GitHub par mat daalna, aur kahin safe backup rakhna.
 Key kho gayi to app ka update kabhi nahi daal paoge.

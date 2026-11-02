@@ -36,6 +36,22 @@ bool isValidDateISO(String value) {
   return probe.year == y && probe.month == m && probe.day == d;
 }
 
+/// Parses a user-entered calendar date in DD/MM/YYYY form into the stored ISO
+/// calendar-day format. Invalid dates (including impossible calendar days)
+/// return null.
+String? parseDateInput(String value) {
+  final match = RegExp(r'^(\d{2})/(\d{2})/(\d{4})$').firstMatch(value.trim());
+  if (match == null) return null;
+  final iso = '${match[3]}-${match[2]}-${match[1]}';
+  return isValidDateISO(iso) ? iso : null;
+}
+
+String formatDateInput(String dateISO) {
+  if (!isValidDateISO(dateISO)) return '';
+  final parts = dateISO.split('-');
+  return '${parts[2]}/${parts[1]}/${parts[0]}';
+}
+
 /// "YYYY-MM-DD" -> local DateTime at midnight. Assumes a valid date.
 DateTime parseISO(String dateISO) {
   final parts = dateISO.split('-').map(int.parse).toList();

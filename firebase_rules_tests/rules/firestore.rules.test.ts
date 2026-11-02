@@ -655,3 +655,52 @@ describe("audit logs", () => {
     }));
   });
 });
+
+describe("settlement records", () => {
+  const record = {
+    startDate: "2026-11-01",
+    endDate: "2026-11-30",
+    totalPaise: 1250,
+    expenseCount: 1,
+    settledAt: 100,
+    actorUid: "alice",
+    actorName: "Alice",
+    actorEmail: "alice@example.com",
+    expenses: [{
+      id: "E1",
+      description: "groceries",
+      amountPaise: 1250,
+      date: "2026-11-02",
+      paidBy: "alice",
+      payerName: "Alice",
+      notes: "",
+      createdAt: 10,
+    }],
+    members: [{ uid: "alice", displayName: "Alice" }],
+    transfers: [],
+    ignoredExpenseCount: 0,
+    ignoredExpensePaise: 0,
+  };
+
+  it("allows an admin to create and members to read immutable history", async () => {
+    await assertSucceeds(setDoc(doc(as("alice"), "households/H1/settlementRecords/S1"), record));
+    await assertSucceeds(getDocs(collection(as("bob"), "households/H1/settlementRecords")));
+    await assertFails(updateDoc(doc(as("alice"), "households/H1/settlementRecords/S1"), { totalPaise: 0 }));
+    await assertFails(deleteDoc(doc(as("alice"), "households/H1/settlementRecords/S1")));
+  });
+
+  it("denies members and rejects invalid ranges or expense counts", async () => {
+    await assertFails(setDoc(doc(as("bob"), "households/H1/settlementRecords/S2"), {
+      ...record,
+      actorUid: "bob",
+    }));
+    await assertFails(setDoc(doc(as("alice"), "households/H1/settlementRecords/S3"), {
+      ...record,
+      startDate: "2026-12-01",
+    }));
+    await assertFails(setDoc(doc(as("alice"), "households/H1/settlementRecords/S4"), {
+      ...record,
+      expenseCount: 2,
+    }));
+  });
+});

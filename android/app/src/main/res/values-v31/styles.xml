@@ -1,11 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Android 12+ draws its own splash: brand indigo with the app icon, the
-         same look the Flutter splash screen picks up from. -->
+    <!-- Keep Android's launch handoff plain; the branded splash is rendered
+         by Flutter once the app has initialized. -->
     <style name="LaunchTheme" parent="@android:style/Theme.Light.NoTitleBar">
         <item name="android:windowSplashScreenBackground">@color/brand</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_foreground</item>
-        <item name="android:windowSplashScreenIconBackgroundColor">@color/brand</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/transparent_splash_icon</item>
         <item name="android:statusBarColor">@color/brand</item>
         <item name="android:navigationBarColor">@color/brand</item>
     </style>

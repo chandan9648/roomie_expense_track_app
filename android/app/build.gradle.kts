@@ -21,7 +21,7 @@ if (keystorePropertiesFile.exists()) {
 }
 
 android {
-    namespace = "com.roomiehisab.app"
+    namespace = "com.roomiehisab_app"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -35,7 +35,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.roomiehisab.app"
+        applicationId = "com.roomiehisab_app"
         // firebase_auth needs 23+.
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion

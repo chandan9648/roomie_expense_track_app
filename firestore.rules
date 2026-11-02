@@ -2,7 +2,6 @@ rules_version = '2';
 
 /**
  * RoomieHisab security rules.
- *
  * Principles:
  *  - Nothing is readable or writable without an authenticated user.
  *  - Household data is reachable only by members of that household, checked on
@@ -102,6 +101,33 @@ service cloud.firestore {
         && d.payerName is string && d.payerName.size() > 0 && d.payerName.size() <= 80
         && d.notes is string && d.notes.size() <= 200
         && d.createdAt is number;
+    }
+
+    function validSettlementRecord(d) {
+      return d.keys().hasAll([
+          'startDate', 'endDate', 'totalPaise', 'expenseCount', 'settledAt',
+          'actorUid', 'actorName', 'actorEmail', 'expenses', 'members', 'transfers',
+          'ignoredExpenseCount', 'ignoredExpensePaise'
+        ])
+        && d.keys().hasOnly([
+          'startDate', 'endDate', 'totalPaise', 'expenseCount', 'settledAt',
+          'actorUid', 'actorName', 'actorEmail', 'expenses', 'members', 'transfers',
+          'ignoredExpenseCount', 'ignoredExpensePaise'
+        ])
+        && d.startDate is string && d.startDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && d.endDate is string && d.endDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && d.startDate <= d.endDate
+        && d.totalPaise is int && d.totalPaise >= 0 && d.totalPaise <= 1000000000000
+        && d.expenseCount is int && d.expenseCount > 0 && d.expenseCount <= 499
+        && d.settledAt is number
+        && d.actorUid == uid()
+        && d.actorName is string && d.actorName.size() > 0 && d.actorName.size() <= 80
+        && d.actorEmail is string && d.actorEmail.size() <= 320
+        && d.expenses is list && d.expenses.size() == d.expenseCount
+        && d.members is list && d.members.size() > 0 && d.members.size() <= 100
+        && d.transfers is list && d.transfers.size() <= d.members.size()
+        && d.ignoredExpenseCount is int && d.ignoredExpenseCount >= 0
+        && d.ignoredExpensePaise is int && d.ignoredExpensePaise >= 0;
     }
 
     // ------------------------------------------------------------- user profile
@@ -324,6 +350,12 @@ service cloud.firestore {
               )
             )
           );
+        allow update, delete: if false;
+      }
+
+      match /settlementRecords/{recordId} {
+        allow read: if isMember(hid);
+        allow create: if isAdmin(hid) && validSettlementRecord(request.resource.data);
         allow update, delete: if false;
       }
     }

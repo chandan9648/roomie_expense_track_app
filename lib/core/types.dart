@@ -194,6 +194,65 @@ class AuditLog {
       );
 }
 
+class SettlementRecord {
+  const SettlementRecord({
+    required this.id,
+    required this.startDate,
+    required this.endDate,
+    required this.totalPaise,
+    required this.expenseCount,
+    required this.settledAt,
+    required this.actorUid,
+    required this.actorName,
+    required this.actorEmail,
+    required this.expenses,
+    required this.members,
+    required this.transfers,
+    required this.ignoredExpenseCount,
+    required this.ignoredExpensePaise,
+  });
+
+  final String id;
+  final String startDate;
+  final String endDate;
+  final int totalPaise;
+  final int expenseCount;
+  final int settledAt;
+  final String actorUid;
+  final String actorName;
+  final String actorEmail;
+  final List<Map<String, dynamic>> expenses;
+  final List<Map<String, dynamic>> members;
+  final List<Map<String, dynamic>> transfers;
+  final int ignoredExpenseCount;
+  final int ignoredExpensePaise;
+
+  factory SettlementRecord.fromMap(String id, Map<String, dynamic> data) =>
+      SettlementRecord(
+        id: id,
+        startDate: _asString(data['startDate']),
+        endDate: _asString(data['endDate']),
+        totalPaise: _asInt(data['totalPaise']),
+        expenseCount: _asInt(data['expenseCount']),
+        settledAt: _asInt(data['settledAt']),
+        actorUid: _asString(data['actorUid']),
+        actorName: _asString(data['actorName'], 'Roommate'),
+        actorEmail: _asString(data['actorEmail']),
+        expenses: _asMapList(data['expenses']),
+        members: _asMapList(data['members']),
+        transfers: _asMapList(data['transfers']),
+        ignoredExpenseCount: _asInt(data['ignoredExpenseCount']),
+        ignoredExpensePaise: _asInt(data['ignoredExpensePaise']),
+      );
+}
+
+List<Map<String, dynamic>> _asMapList(Object? value) => value is List
+    ? value
+        .whereType<Map>()
+        .map((item) => Map<String, dynamic>.from(item))
+        .toList()
+    : const [];
+
 class UserProfile {
   const UserProfile({
     required this.uid,

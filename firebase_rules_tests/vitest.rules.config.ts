@@ -7,7 +7,7 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   test: {
     environment: "node",
-    include: ["tests/rules/**/*.test.ts"],
+    include: ["firebase_rules_tests/rules/**/*.test.ts"],
     // Every assertion is a round trip to the emulator.
     testTimeout: 20_000,
     hookTimeout: 30_000,

@@ -9,18 +9,93 @@ import '../theme.dart';
 import '../widgets/confirm_dialog.dart';
 import '../widgets/primitives.dart';
 
-/// The app logo: the house-with-rupee mark on an indigo tile.
+/// The wallet mark supplied for RoomieHisab. This is used by the splash screen
+/// and the app's existing logo placements without changing their layout.
 class LogoMark extends StatelessWidget {
   const LogoMark({super.key, this.size = 56});
   final double size;
 
   @override
   Widget build(BuildContext context) {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(size * 0.28),
-      child: Image.asset('assets/logo.png', width: size, height: size),
+    final tileSize = size * 0.88;
+    return Semantics(
+      image: true,
+      label: 'RoomieHisab wallet logo',
+      child: SizedBox.square(
+        dimension: size,
+        child: Center(
+          child: CustomPaint(
+            size: Size.square(tileSize),
+            painter: _WalletLogoPainter(),
+          ),
+        ),
+      ),
     );
   }
+}
+
+class _WalletLogoPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final s = size.shortestSide;
+    final tile = RRect.fromRectAndRadius(
+      Offset.zero & Size.square(s),
+      Radius.circular(s * 0.255),
+    );
+    canvas.drawRRect(
+      tile,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF4817F5), Color(0xFF4D19F7), Color(0xFF541EF2)],
+        ).createShader(Offset.zero & Size.square(s)),
+    );
+
+    final stroke = Paint()
+      ..color = Colors.white
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = s * 0.043
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    final wallet = Path()
+      ..moveTo(s * 0.285, s * 0.475)
+      ..lineTo(s * 0.285, s * 0.405)
+      ..quadraticBezierTo(s * 0.285, s * 0.345, s * 0.345, s * 0.345)
+      ..lineTo(s * 0.615, s * 0.345)
+      ..quadraticBezierTo(s * 0.675, s * 0.345, s * 0.675, s * 0.405)
+      ..lineTo(s * 0.675, s * 0.475)
+      ..moveTo(s * 0.285, s * 0.475)
+      ..lineTo(s * 0.655, s * 0.475)
+      ..quadraticBezierTo(s * 0.72, s * 0.475, s * 0.72, s * 0.535)
+      ..lineTo(s * 0.72, s * 0.75)
+      ..quadraticBezierTo(s * 0.72, s * 0.805, s * 0.665, s * 0.805)
+      ..lineTo(s * 0.335, s * 0.805)
+      ..quadraticBezierTo(s * 0.28, s * 0.805, s * 0.28, s * 0.75)
+      ..lineTo(s * 0.28, s * 0.475);
+    canvas.drawPath(wallet, stroke);
+
+    final clasp = Path()
+      ..moveTo(s * 0.61, s * 0.52)
+      ..lineTo(s * 0.715, s * 0.52)
+      ..quadraticBezierTo(s * 0.765, s * 0.52, s * 0.765, s * 0.57)
+      ..lineTo(s * 0.765, s * 0.655)
+      ..quadraticBezierTo(s * 0.765, s * 0.705, s * 0.715, s * 0.705)
+      ..lineTo(s * 0.61, s * 0.705)
+      ..quadraticBezierTo(s * 0.56, s * 0.705, s * 0.56, s * 0.655)
+      ..lineTo(s * 0.56, s * 0.57)
+      ..quadraticBezierTo(s * 0.56, s * 0.52, s * 0.61, s * 0.52);
+    canvas.drawPath(clasp, stroke);
+    canvas.drawCircle(
+      Offset(s * 0.615, s * 0.613),
+      s * 0.018,
+      Paint()..color = Colors.white,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _WalletLogoPainter oldDelegate) => false;
 }
 
 class _CenteredPanel extends StatelessWidget {
@@ -73,7 +148,9 @@ class FullScreenLoader extends StatelessWidget {
             const SizedBox(width: 12),
             Text('$label…',
                 style: const TextStyle(
-                    fontSize: 14, fontWeight: FontWeight.w500, color: AppColors.slate500)),
+                    fontSize: 14,
+                    fontWeight: FontWeight.w500,
+                    color: AppColors.slate500)),
           ],
         ),
       ),
@@ -177,7 +254,8 @@ class _SignInScreenState extends State<SignInScreen> {
                   color: AppColors.indigo600)),
           const SizedBox(height: 8),
           const Text('Flat ka hisaab, settled.',
-              style: TextStyle(fontSize: 28, fontWeight: FontWeight.w700, height: 1.15)),
+              style: TextStyle(
+                  fontSize: 28, fontWeight: FontWeight.w700, height: 1.15)),
           const SizedBox(height: 12),
           const Text(
             'Replace the notebook on the fridge. Track shared shopping together and see a fair settlement the moment anyone adds an expense.',
@@ -204,7 +282,8 @@ class _SignInScreenState extends State<SignInScreen> {
                     child: Padding(
                       padding: const EdgeInsets.only(top: 4),
                       child: Text(text,
-                          style: const TextStyle(fontSize: 14, color: AppColors.slate700)),
+                          style: const TextStyle(
+                              fontSize: 14, color: AppColors.slate700)),
                     ),
                   ),
                 ],
@@ -224,17 +303,22 @@ class _SignInScreenState extends State<SignInScreen> {
               child: Text(
                 'Still waiting for Google. If the sign-in window closed before you finished, tap the button again once it is free.',
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 12, color: AppColors.slate500, height: 1.5),
+                style: TextStyle(
+                    fontSize: 12, color: AppColors.slate500, height: 1.5),
               ),
             ),
           if (auth.error.isNotEmpty) ...[
             const SizedBox(height: 16),
-            AlertBox(tone: AlertTone.error, message: auth.error, onDismiss: auth.clearError),
+            AlertBox(
+                tone: AlertTone.error,
+                message: auth.error,
+                onDismiss: auth.clearError),
           ],
           const SizedBox(height: 20),
           const Text(
             'Your household data is readable only by members of that household, enforced by Firestore security rules.',
-            style: TextStyle(fontSize: 12, color: AppColors.slate500, height: 1.5),
+            style:
+                TextStyle(fontSize: 12, color: AppColors.slate500, height: 1.5),
           ),
         ],
       ),
@@ -294,23 +378,29 @@ class _AccessDeniedScreenState extends State<AccessDeniedScreen> {
                 color: AppColors.amber50,
                 borderRadius: BorderRadius.circular(16),
               ),
-              child: const Icon(Icons.gpp_maybe_outlined, size: 24, color: AppColors.amber600),
+              child: const Icon(Icons.gpp_maybe_outlined,
+                  size: 24, color: AppColors.amber600),
             ),
           ),
           const SizedBox(height: 20),
           const Text('You no longer have access',
               style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700)),
           const SizedBox(height: 8),
-          Text(widget.message, style: const TextStyle(color: AppColors.slate600)),
+          Text(widget.message,
+              style: const TextStyle(color: AppColors.slate600)),
           const SizedBox(height: 8),
-          const Text('If this is a surprise, ask a roommate to send you a fresh invite code.',
+          const Text(
+              'If this is a surprise, ask a roommate to send you a fresh invite code.',
               style: TextStyle(fontSize: 14, color: AppColors.slate500)),
           if (_error.isNotEmpty) ...[
             const SizedBox(height: 16),
             AlertBox(tone: AlertTone.error, message: _error),
           ],
           const SizedBox(height: 24),
-          AppButton(label: 'Choose another household', loading: _busy, onPressed: _reset),
+          AppButton(
+              label: 'Choose another household',
+              loading: _busy,
+              onPressed: _reset),
           const SizedBox(height: 8),
           AppButton(
             label: 'Sign out',

@@ -21,6 +21,8 @@ import '../widgets/member_balances.dart';
 import '../widgets/month_picker.dart';
 import '../widgets/primitives.dart';
 import '../widgets/settlement_panel.dart';
+import '../widgets/settlement_cycle_sheet.dart';
+import '../widgets/settlement_history_panel.dart';
 import '../widgets/spend_filter.dart';
 import '../widgets/summary_cards.dart';
 import 'simple_screens.dart';
@@ -98,6 +100,62 @@ class _DashboardScreenState extends State<DashboardScreen> {
           setState(() => _error = '');
           await removeExpense(widget.household.id, expense, widget.user);
           _setNotice('Expense deleted.');
+        },
+      ),
+    );
+  }
+
+  Future<void> _startSettlementCycle() async {
+    final expenses = widget.state.expenses;
+    DateRange defaultRange;
+    if (_month != allTime) {
+      defaultRange = monthRange(_month);
+    } else if (expenses.isNotEmpty) {
+      final dates = expenses.map((e) => e.date).toList()..sort();
+      defaultRange = DateRange(dates.first, dates.last);
+    } else {
+      defaultRange = monthRange(currentMonthKey());
+    }
+
+    final range = await showSettlementCycleSheet(
+      context,
+      initialRange: defaultRange,
+    );
+    if (range == null || !mounted) return;
+
+    final selected = expenses
+        .where((e) =>
+            e.date.compareTo(range.startISO) >= 0 &&
+            e.date.compareTo(range.endISO) <= 0)
+        .toList();
+    if (selected.isEmpty) {
+      _setNotice(
+          'There are no expenses in that date range. Choose dates that include expenses.');
+      return;
+    }
+    final total = totalPaise(selected);
+    await showConfirmation(
+      context,
+      Confirmation(
+        title: 'Start a new settlement cycle?',
+        body:
+            '${selected.length} ${selected.length == 1 ? 'expense' : 'expenses'} totaling ${formatPaise(total)} from ${formatDateISO(range.startISO)} to ${formatDateISO(range.endISO)} will be saved in settlement history and removed from the active expense list.',
+        confirmLabel: 'Settle and start cycle',
+        onConfirm: () async {
+          await startSettlementCycle(
+            householdId: widget.household.id,
+            startDate: range.startISO,
+            endDate: range.endISO,
+            actor: widget.user,
+          );
+          if (mounted) {
+            setState(() {
+              _month = currentMonthKey();
+              _payer = allPayers;
+            });
+            _setNotice(
+                'Settlement cycle saved. The selected expenses are in history.');
+          }
         },
       ),
     );
@@ -262,8 +320,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
           ],
         );
       case DashTab.settle:
-        body = members.isEmpty
-            ? const AppCard(
+        body = Column(
+          children: [
+            if (members.isEmpty)
+              const AppCard(
                 child: Column(
                   children: [
                     CardHeader(title: 'Settlement'),
@@ -276,8 +336,19 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   ],
                 ),
               )
-            : SettlementPanel(
-                settlement: settlement, month: _month, currentUid: user.uid);
+            else
+              SettlementPanel(
+                  settlement: settlement, month: _month, currentUid: user.uid),
+            const SizedBox(height: 20),
+            SettlementHistoryPanel(
+              records: state.settlementRecords,
+              loading: state.settlementRecordsLoading,
+              error: state.settlementRecordsError,
+              onStartCycle:
+                  me?.role == MemberRole.admin ? _startSettlementCycle : null,
+            ),
+          ],
+        );
       case DashTab.flat:
         body = HouseholdPanel(
           household: household,
@@ -288,9 +359,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
         );
       case DashTab.activity:
         body = ActivityPanel(
-          logs: state.auditLogs,
-          loading: state.auditLogsLoading,
-          error: state.auditLogsError,
+          logs: state.activityLogs,
+          loading: state.activityLogsLoading,
+          error: state.activityLogsError,
         );
     }
 

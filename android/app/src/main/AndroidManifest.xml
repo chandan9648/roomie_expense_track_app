@@ -8,8 +8,8 @@
     <application
         android:label="RoomieHisab"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher"
-        android:roundIcon="@mipmap/ic_launcher_round">
+        android:icon="@drawable/wallet_splash"
+        android:roundIcon="@drawable/wallet_splash">
         <activity
             android:name=".MainActivity"
             android:exported="true"

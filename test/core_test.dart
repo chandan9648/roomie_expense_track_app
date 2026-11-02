@@ -16,14 +16,15 @@ import 'package:roomie_hisab/export/zip.dart';
 /// The ₹ formatter may emit non-breaking spaces; compare on the digits.
 String digits(String formatted) => formatted.replaceAll(RegExp(r'[^\d.,]'), '');
 
-Member m(String uid, String name, [MemberRole role = MemberRole.member]) => Member(
-    uid: uid,
-    displayName: name,
-    email: '',
-    photoURL: null,
-    joinedAt: 0,
-    role: role,
-    joinedVia: '');
+Member m(String uid, String name, [MemberRole role = MemberRole.member]) =>
+    Member(
+        uid: uid,
+        displayName: name,
+        email: '',
+        photoURL: null,
+        joinedAt: 0,
+        role: role,
+        joinedVia: '');
 
 Expense e(String id, String paidBy, int paise, String date,
         {String payerName = '', int createdAt = 0}) =>
@@ -44,8 +45,10 @@ void main() {
   });
 
   group('parseAmountToPaise', () {
-    test('reads whole rupees', () => expect(parseAmountToPaise('10').paise, 1000));
-    test('pads a single decimal place', () => expect(parseAmountToPaise('10.5').paise, 1050));
+    test('reads whole rupees',
+        () => expect(parseAmountToPaise('10').paise, 1000));
+    test('pads a single decimal place',
+        () => expect(parseAmountToPaise('10.5').paise, 1050));
     test('keeps small fractions exact where a float would not', () {
       expect(parseAmountToPaise('0.07').paise, 7);
       expect(parseAmountToPaise('1.15').paise, 115);
@@ -55,10 +58,21 @@ void main() {
       expect(parseAmountToPaise('  ₹1,234.50 ').paise, 123450);
     });
     test('accepts the maximum amount and rejects anything above it', () {
-      expect(parseAmountToPaise('${maxAmountPaise ~/ 100}').paise, maxAmountPaise);
+      expect(
+          parseAmountToPaise('${maxAmountPaise ~/ 100}').paise, maxAmountPaise);
       expect(parseAmountToPaise('${maxAmountPaise ~/ 100 + 1}').ok, isFalse);
     });
-    for (final input in ['', '   ', 'abc', '10.123', '1.2.3', '-5', '0', '0.00', '1e5']) {
+    for (final input in [
+      '',
+      '   ',
+      'abc',
+      '10.123',
+      '1.2.3',
+      '-5',
+      '0',
+      '0.00',
+      '1e5'
+    ]) {
       test('rejects "$input"', () {
         final r = parseAmountToPaise(input);
         expect(r.ok, isFalse);
@@ -97,6 +111,13 @@ void main() {
       expect(isValidDateISO('2025-02-29'), isFalse);
       expect(isValidDateISO('2025-13-01'), isFalse);
       expect(isValidDateISO('2025-1-01'), isFalse);
+    });
+    test('settlement date entry round-trips DD/MM/YYYY without timezone shifts',
+        () {
+      expect(parseDateInput('03/02/2024'), '2024-02-03');
+      expect(formatDateInput('2024-02-03'), '03/02/2024');
+      expect(parseDateInput('29/02/2025'), isNull);
+      expect(parseDateInput('2025-02-03'), isNull);
     });
     test('monthRange gets February right', () {
       expect(monthRange('2024-02').endISO, '2024-02-29');
@@ -139,7 +160,8 @@ void main() {
       for (var i = 0; i < 50; i++) {
         final code = generateInviteCode();
         expect(code, hasLength(inviteCodeLength));
-        expect(RegExp(r'^[23456789ABCDEFGHJKMNPQRSTWXYZ]+$').hasMatch(code), isTrue);
+        expect(RegExp(r'^[23456789ABCDEFGHJKMNPQRSTWXYZ]+$').hasMatch(code),
+            isTrue);
       }
     });
     test('normalise, validate and format', () {
@@ -156,16 +178,26 @@ void main() {
     final members = [m('a', 'Asha', MemberRole.admin), m('b', 'Bilal')];
     test('reports every invalid field at once', () {
       final built = buildExpense(
-        const ExpenseDraft(description: ' ', amount: 'x', date: 'bad', paidBy: 'zz', notes: ''),
+        const ExpenseDraft(
+            description: ' ',
+            amount: 'x',
+            date: 'bad',
+            paidBy: 'zz',
+            notes: ''),
         members,
       );
       expect(built.ok, isFalse);
-      expect(built.errors.keys.toSet(), {'description', 'amount', 'date', 'paidBy'});
+      expect(built.errors.keys.toSet(),
+          {'description', 'amount', 'date', 'paidBy'});
     });
     test('builds a Firestore-ready expense', () {
       final built = buildExpense(
         ExpenseDraft(
-            description: ' Detergent ', amount: '10', date: todayISO(), paidBy: 'b', notes: ''),
+            description: ' Detergent ',
+            amount: '10',
+            date: todayISO(),
+            paidBy: 'b',
+            notes: ''),
         members,
         createdAt: 42,
       );
@@ -196,8 +228,11 @@ void main() {
       e('3', 'gone', 1000, '2026-10-03', payerName: 'Chetan'),
       e('4', 'a', 9999, '2026-09-30'),
     ];
-    test('spendByPayer keeps zero spenders and former members, biggest first', () {
-      final rows = spendByPayer(expenses.where((ex) => ex.date.startsWith('2026-10')).toList(), members);
+    test('spendByPayer keeps zero spenders and former members, biggest first',
+        () {
+      final rows = spendByPayer(
+          expenses.where((ex) => ex.date.startsWith('2026-10')).toList(),
+          members);
       expect(rows.map((r) => r.name).toList(), ['Asha', 'Bilal', 'Chetan']);
       expect(rows.last.active, isFalse);
       expect(rows.first.percent, closeTo(62.5, 0.001));
@@ -213,13 +248,15 @@ void main() {
           startISO: '2026-10-01', endISO: '2026-10-31', payer: 'a');
       expect(one.count, 1);
       expect(one.breakdown, hasLength(3));
-      expect(reportFilename(one, 'pdf'), 'roomie-hisab-asha-2026-10-01-to-2026-10-31.pdf');
+      expect(reportFilename(one, 'pdf'),
+          'roomie-hisab-asha-2026-10-01-to-2026-10-31.pdf');
     });
   });
 
   group('xlsx + zip', () {
     test('crc32 matches the reference value', () {
-      expect(crc32(utf8.encode('The quick brown fox jumps over the lazy dog')), 0x414fa339);
+      expect(crc32(utf8.encode('The quick brown fox jumps over the lazy dog')),
+          0x414fa339);
     });
     test('column names and Excel serials', () {
       expect(x.columnName(0), 'A');
