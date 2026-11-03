@@ -61,6 +61,12 @@ class _ActivityRow extends StatelessWidget {
     final date =
         '${time.day.toString().padLeft(2, '0')}/${time.month.toString().padLeft(2, '0')}/${time.year} · ${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}';
     final amount = log.details['amountPaise'];
+    // Older audit entries stored the raw paise count in their summary. Format
+    // those existing entries as rupees while new entries are saved formatted.
+    final summary = log.summary.replaceAllMapped(
+      RegExp(r', (\d+) paise(?=\))'),
+      (match) => ', ${formatPaise(int.parse(match[1]!))}',
+    );
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
       child: Row(
@@ -72,7 +78,7 @@ class _ActivityRow extends StatelessWidget {
           Expanded(
             child:
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(log.summary,
+              Text(summary,
                   style: const TextStyle(fontWeight: FontWeight.w600)),
               const SizedBox(height: 3),
               Text(

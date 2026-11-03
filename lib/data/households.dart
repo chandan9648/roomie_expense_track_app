@@ -17,6 +17,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 
 import '../core/errors.dart';
 import '../core/invite.dart';
+import '../core/money.dart';
 import '../core/settlements.dart';
 import '../core/types.dart';
 import '../core/validation.dart';
@@ -391,7 +392,7 @@ Future<void> createExpense(
           action: 'expense_added',
           entityId: expense.id,
           summary:
-              'Added ${data.description} (${data.payerName}, ${data.amountPaise} paise)',
+              'Added ${data.description} (${data.payerName}, ${formatPaise(data.amountPaise)})',
           expense: data,
         ));
   await withTimeout(batch.commit(), 'save the expense');
@@ -411,7 +412,7 @@ Future<void> saveExpense(
           action: 'expense_updated',
           entityId: expenseId,
           summary:
-              'Updated ${data.description} (${data.payerName}, ${data.amountPaise} paise)',
+              'Updated ${data.description} (${data.payerName}, ${formatPaise(data.amountPaise)})',
           expense: data,
         ));
   await withTimeout(batch.commit(), 'update the expense');
@@ -429,7 +430,7 @@ Future<void> removeExpense(
           action: 'expense_deleted',
           entityId: expense.id,
           summary:
-              'Deleted ${expense.description} (${expense.payerName}, ${expense.amountPaise} paise)',
+              'Deleted ${expense.description} (${expense.payerName}, ${formatPaise(expense.amountPaise)})',
           expense: expense,
         ));
   await withTimeout(batch.commit(), 'delete the expense');
