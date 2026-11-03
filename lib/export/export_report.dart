@@ -64,7 +64,7 @@ pw.Widget _hairline({PdfColor color = _rule, double width = 0.5}) =>
 
 Future<Uint8List> buildReportPdf(Report report, ReportMeta meta) async {
   final doc = pw.Document(
-    title: _w('Rommie Expense · ${describeRange(report.range)}'),
+    title: _w('Roomie Expense Track · ${describeRange(report.range)}'),
     author: 'Rommie Expense',
   );
 
