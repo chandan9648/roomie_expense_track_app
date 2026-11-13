@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../core/branding.dart';
 import '../../core/errors.dart';
 import '../../data/households.dart';
 import '../../state/auth_controller.dart';
@@ -20,7 +21,7 @@ class LogoMark extends StatelessWidget {
     final tileSize = size * 0.88;
     return Semantics(
       image: true,
-      label: 'RoomieHisab wallet logo',
+      label: '$appName wallet logo',
       child: SizedBox.square(
         dimension: size,
         child: Center(

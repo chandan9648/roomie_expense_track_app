@@ -2,6 +2,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/branding.dart';
 import '../../core/dates.dart';
 import '../../core/invite.dart';
 import '../../core/money.dart';
@@ -381,7 +382,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                           fontSize: 16, fontWeight: FontWeight.w700)),
-                  const Text('Rommie Expense · live',
+                  const Text('$appName · live',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style:
                           TextStyle(fontSize: 12, color: AppColors.slate500)),
                 ],

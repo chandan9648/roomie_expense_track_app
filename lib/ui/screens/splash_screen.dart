@@ -6,6 +6,7 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/branding.dart';
 import '../theme.dart';
 import 'simple_screens.dart';
 
@@ -141,14 +142,18 @@ class _SplashScreenState extends State<SplashScreen>
                           position: _textSlide,
                           child: const Column(
                             children: [
-                              Text(
-                                'Rommie Expense',
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 30,
-                                  fontWeight: FontWeight.w800,
-                                  letterSpacing: -0.5,
+                              FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  appName,
+                                  maxLines: 1,
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 30,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: -0.5,
+                                  ),
                                 ),
                               ),
                               SizedBox(height: 8),

@@ -1,7 +1,7 @@
 name: roomie_hisab
-description: "Rommie Expense — shared flat expenses, settled fairly."
+description: "Roomie Expense Track — shared flat expenses, settled fairly."
 publish_to: 'none'
-version: 1.1.0+2
+version: 1.1.0+3
 
 environment:
   sdk: '>=3.4.0 <4.0.0'

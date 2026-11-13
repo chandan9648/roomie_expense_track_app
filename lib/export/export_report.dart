@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
+import '../core/branding.dart';
 import '../core/dates.dart';
 import '../core/money.dart';
 import '../core/reports.dart';
@@ -64,8 +65,8 @@ pw.Widget _hairline({PdfColor color = _rule, double width = 0.5}) =>
 
 Future<Uint8List> buildReportPdf(Report report, ReportMeta meta) async {
   final doc = pw.Document(
-    title: _w('Roomie Expense Track · ${describeRange(report.range)}'),
-    author: 'Rommie Expense',
+    title: _w('$appName · ${describeRange(report.range)}'),
+    author: appName,
   );
 
   final roommates = report.breakdown.where((p) => p.active).length;
@@ -85,7 +86,7 @@ Future<Uint8List> buildReportPdf(Report report, ReportMeta meta) async {
               child: pw.Column(
                 crossAxisAlignment: pw.CrossAxisAlignment.start,
                 children: [
-                  pw.Text('Rommie Expense',
+                  pw.Text(appName,
                       style: _style(19, bold: true, color: PdfColors.white)),
                   pw.SizedBox(height: 4),
                   pw.Text(_w(meta.householdName),
@@ -263,7 +264,7 @@ Future<Uint8List> buildReportPdf(Report report, ReportMeta meta) async {
             mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
             children: [
               pw.Text(
-                _w('Generated on ${formatDateISO(todayISO(meta.generatedAt))} · Rommie Expense'),
+                _w('Generated on ${formatDateISO(todayISO(meta.generatedAt))} · $appName'),
                 style: _style(8, color: _muted),
               ),
               pw.Text('Page ${context.pageNumber} of ${context.pagesCount}',

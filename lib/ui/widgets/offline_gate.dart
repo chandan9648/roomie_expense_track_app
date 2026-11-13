@@ -5,6 +5,7 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:lottie/lottie.dart';
 
+import '../../core/branding.dart';
 import '../theme.dart';
 import 'primitives.dart';
 
@@ -121,7 +122,7 @@ class _OfflineScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 8),
                   const Text(
-                    'Rommie Expense needs the internet to sync your household. '
+                    '$appName needs the internet to sync your household. '
                     'Turn on mobile data or Wi-Fi — we\'ll reconnect automatically.',
                     textAlign: TextAlign.center,
                     style: TextStyle(color: AppColors.slate600, height: 1.45),

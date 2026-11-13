@@ -11,6 +11,7 @@ import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:intl/date_symbol_data_local.dart';
 
+import 'core/branding.dart';
 import 'firebase_options.dart';
 import 'state/app_binding.dart';
 import 'state/auth_controller.dart';
@@ -56,7 +57,7 @@ class RoomieHisabApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return GetMaterialApp(
-      title: 'Roomie Expense Track',
+      title: appName,
       debugShowCheckedModeBanner: false,
       theme: buildTheme(),
       // Only a configured app has a Firebase to build the controllers on.

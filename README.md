@@ -1,4 +1,4 @@
-# RoomieExpense Track (Flutter)
+# Roomie Expense Track (Flutter)
 
 Shared flat expenses, settled fairly. This is the Flutter/Dart version of the original Next.js web app.
 It uses the **same Firebase project (`roomiehisab`), the same Firestore data and the same `firestore.rules`**,
