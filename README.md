@@ -1,8 +1,9 @@
 # Roomie Expense Track (Flutter)
 
 Shared flat expenses, settled fairly. This is the Flutter/Dart version of the original Next.js web app.
-It uses the **same Firebase project (`roomiehisab`), the same Firestore data and the same `firestore.rules`**,
-so the web app and the Android app see the same households and expenses.
+Android currently uses Firebase project **`roomiehisab-app`**; the existing web configuration uses
+**`roomiehisab`**. These are separate projects. Preserve both configurations; do not switch projects
+or assume their Firestore data is shared. See [ANDROID_RELEASE_AUDIT.md](ANDROID_RELEASE_AUDIT.md).
 
 ## Kya kya hai (features — sab web app jaisa)
 
@@ -30,7 +31,7 @@ Lenis smooth scroll → Flutter ka native scrolling.
 ```
 lib/
   main.dart                 app start + screen routing
-  firebase_options.dart     Firebase config (flutterfire se replace hoga)
+  firebase_options.dart     existing Android and web Firebase configurations
   core/                     pure logic: types, money, dates, validation, invite, errors,
                             settlements, reports, expense_draft
   data/households.dart      saare Firestore reads/writes (rules ke hisaab se)
@@ -53,22 +54,18 @@ cd roomie_hisab
 flutter pub get
 ```
 
-### 3. Firebase me Android app jodo (ek baar, zaroori)
-1. Firebase console → project **roomiehisab** → Project settings → *Your apps* → **Add app → Android**
-2. Package name: `com.roomiehisab_app`
-3. SHA-1 aur SHA-256 dono add karo (yeh `android/app/roomiehisab-release.jks` wali key ke hain):
+### 3. Existing Firebase Android configuration verify karo
+1. Firebase console → project **roomiehisab-app** → Project settings → *Your apps* → existing Android app.
+2. Package name: `com.roomiehisab_app`; app ID: `1:239850930811:android:eee7fcad508e4fc3e818de`.
+   Do not create another app or replace the Firebase project for this release.
+3. Existing release keystore ke fingerprints verify karo:
    - SHA-1: `75:51:CA:E0:15:F9:DB:37:83:75:53:4B:82:72:F6:C8:B9:F5:10:D1`
    - SHA-256: `6A:7B:FC:92:F9:C3:A9:B1:85:73:6F:14:99:56:E6:C9:95:9E:A7:B7:5E:76:8F:B2:6D:BA:DB:BF:8C:DF:37:87`
 4. Authentication → Sign-in method → **Google** enabled ho.
-5. Config generate karo:
-   ```bash
-   dart pub global activate flutterfire_cli
-   flutterfire configure --project=roomiehisab --platforms=android
-   ```
-   Yeh `lib/firebase_options.dart` ko real values se replace karega aur `android/app/google-services.json` banayega.
-
-   (FlutterFire CLI na chale to: console se `google-services.json` download karke `android/app/` me rakho,
-   aur `lib/firebase_options.dart` me `android` ka `appId` us file ke `mobilesdk_app_id` se badal do.)
+5. `android/app/google-services.json` and `lib/firebase_options.dart` already match for Android.
+   Only download replacement configuration from that same registered Android app if required.
+   `firebase.json` retains older FlutterFire metadata for `roomiehisab`; do not run
+   `flutterfire configure` against it without reviewing the separate project configurations.
 
 ### 4. APK build
 ```bash
@@ -77,13 +74,17 @@ flutter build apk --release
 APK yahan milega: `build/app/outputs/flutter-apk/app-release.apk` — phone me install karo ya Indus par daalo.
 
 Chhota APK chahiye to: `flutter build apk --release --split-per-abi` (har phone type ke liye alag APK).
+Flutter adds ABI offsets to split APK versionCodes; compare actual APK codes before any later update.
 Play Store/Indus ke liye AAB: `flutter build appbundle --release`.
 
 ## Signing (important)
 
 `android/key.properties` + `android/app/roomiehisab-release.jks` se release APK sign hota hai.
-Yeh **wahi key** hai jisse pehla RoomieHisab APK sign hua tha, isliye package name `com.roomiehisab_app` same
-rakha hai aur version `1.1.0+2` hai — Indus isse pichhle app ka **update** maanega.
+The current candidate is `1.1.1+4004`, above all observed local APK codes (up to `4003`).
+Before uploading, confirm the published PhonePe versionCode is lower than `4004` and its signing
+certificate matches the fingerprints above. Local history alone cannot prove the published identity.
+Missing signing configuration now fails the release build. It never falls back to the debug key.
+`android/key.properties.example` documents the required fields; use the original credentials.
 Dono files `.gitignore` me hain — inhe GitHub par mat daalna, aur kahin safe backup rakhna.
 Key kho gayi to app ka update kabhi nahi daal paoge.
 

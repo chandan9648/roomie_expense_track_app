@@ -1,4 +1,3 @@
-import java.io.FileInputStream
 import java.util.Properties
 
 plugins {
@@ -11,13 +10,36 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
-// Release signing: android/key.properties + android/app/roomiehisab-release.jks.
-// This is the same key the earlier RoomieHisab APK was signed with, so Indus
-// Appstore accepts this build as an update of that app.
+// Reuse the existing release key. Never fall back to a debug or unsigned APK.
 val keystoreProperties = Properties()
 val keystorePropertiesFile = rootProject.file("key.properties")
 if (keystorePropertiesFile.exists()) {
-    keystoreProperties.load(FileInputStream(keystorePropertiesFile))
+    keystorePropertiesFile.inputStream().use { keystoreProperties.load(it) }
+}
+
+val validateReleaseSigning = tasks.register("validateReleaseSigning") {
+    group = "verification"
+    description = "Require the existing release keystore and signing credentials."
+    doLast {
+        check(keystorePropertiesFile.isFile) {
+            "Release signing requires android/key.properties and the original release keystore. " +
+                "Restore them securely; do not generate a replacement key."
+        }
+        val missing = listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
+            .filter { keystoreProperties.getProperty(it).isNullOrBlank() }
+        check(missing.isEmpty()) {
+            "Release signing properties missing: ${missing.joinToString()}."
+        }
+        check(file(keystoreProperties.getProperty("storeFile")).isFile) {
+            "The configured original release keystore is missing. Restore it before building."
+        }
+    }
+}
+
+tasks.configureEach {
+    if (name == "preReleaseBuild" || name == "validateSigningRelease") {
+        dependsOn(validateReleaseSigning)
+    }
 }
 
 android {
@@ -36,7 +58,7 @@ android {
 
     defaultConfig {
         applicationId = "com.roomiehisab_app"
-        // firebase_auth needs 23+.
+        // Keep the installed Flutter SDK's supported minimum.
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
@@ -46,21 +68,18 @@ android {
     signingConfigs {
         create("release") {
             if (keystorePropertiesFile.exists()) {
-                keyAlias = keystoreProperties["keyAlias"] as String
-                keyPassword = keystoreProperties["keyPassword"] as String
-                storeFile = file(keystoreProperties["storeFile"] as String)
-                storePassword = keystoreProperties["storePassword"] as String
+                keyAlias = keystoreProperties.getProperty("keyAlias")
+                keyPassword = keystoreProperties.getProperty("keyPassword")
+                storeFile = keystoreProperties.getProperty("storeFile")
+                    ?.takeIf { it.isNotBlank() }?.let { file(it) }
+                storePassword = keystoreProperties.getProperty("storePassword")
             }
         }
     }
 
     buildTypes {
         release {
-            signingConfig = if (keystorePropertiesFile.exists()) {
-                signingConfigs.getByName("release")
-            } else {
-                signingConfigs.getByName("debug")
-            }
+            signingConfig = signingConfigs.getByName("release")
         }
     }
 }

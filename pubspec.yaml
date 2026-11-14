@@ -1,7 +1,8 @@
 name: roomie_hisab
 description: "Roomie Expense Track — shared flat expenses, settled fairly."
 publish_to: 'none'
-version: 1.1.0+3
+# Local split APKs reached code 4003. Confirm the published store code is lower.
+version: 1.1.1+4004
 
 environment:
   sdk: '>=3.4.0 <4.0.0'

@@ -1,0 +1,7 @@
+# Copy to android/key.properties and supply the ORIGINAL release credentials.
+# Paths are relative to android/app; use forward slashes for an absolute path.
+# Never commit key.properties or create a replacement key for an app update.
+storeFile=roomiehisab-release.jks
+storePassword=
+keyAlias=roomiehisab
+keyPassword=
