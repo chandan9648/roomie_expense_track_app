@@ -21,9 +21,27 @@ import java.io.File
 class MainActivity : FlutterActivity() {
     private val storageRequest = 4127
     private var pending: Pair<MethodCall, MethodChannel.Result>? = null
+    private var notificationChannel: MethodChannel? = null
+    private val notifications by lazy { HouseholdNotifications(this) }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        notifications.initialize()
+        notificationChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "roomiehisab/notifications")
+        notificationChannel?.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "initialize" -> { notifications.initialize(); result.success(null) }
+                "enabled" -> result.success(notifications.enabled())
+                "show" -> { notifications.show(call.arguments as? Map<*, *> ?: emptyMap<String, Any>()); result.success(null) }
+                "clear" -> { notifications.clear(); result.success(null) }
+                "settings" -> { notifications.openSettings(); result.success(null) }
+                "initialTap" -> {
+                    result.success(intent?.getStringExtra(HouseholdNotifications.TAP_EXTRA))
+                    intent?.removeExtra(HouseholdNotifications.TAP_EXTRA)
+                }
+                else -> result.notImplemented()
+            }
+        }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "roomiehisab/downloads")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -32,6 +50,14 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val payload = intent.getStringExtra(HouseholdNotifications.TAP_EXTRA) ?: return
+        notificationChannel?.invokeMethod("tap", payload)
+        intent.removeExtra(HouseholdNotifications.TAP_EXTRA)
     }
 
     private fun save(call: MethodCall, result: MethodChannel.Result) {

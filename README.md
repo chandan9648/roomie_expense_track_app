@@ -21,6 +21,8 @@ or assume their Firestore data is shared. See [ANDROID_RELEASE_AUDIT.md](ANDROID
 - Access-denied recovery (stale token retry), Firestore write timeouts, saare error messages
 - Unit tests (`test/`) — settlements, money, dates, validation, invite, reports, xlsx/zip
 - Firestore rules + uske emulator tests (`firestore.rules`, `firebase_rules_tests/`)
+- Android push notifications for roommates' expense, settlement and flat/member changes,
+  including when the app is closed. See [NOTIFICATIONS.md](NOTIFICATIONS.md) for server deployment and phone setup.
 
 Web-only cheezein jo Android par zaroori nahi thi, unki jagah native cheez lagi hai:
 popup/redirect sign-in + in-app-browser check → native Google sign-in; browser download → Android share sheet;
@@ -80,9 +82,12 @@ Play Store/Indus ke liye AAB: `flutter build appbundle --release`.
 ## Signing (important)
 
 `android/key.properties` + `android/app/roomiehisab-release.jks` se release APK sign hota hai.
-The current candidate is `1.1.1+4004`, above all observed local APK codes (up to `4003`).
-Before uploading, confirm the published PhonePe versionCode is lower than `4004` and its signing
+The current candidate is `1.1.2+8005`, above all observed local APK codes (up to `8004`).
+Before uploading, confirm the highest uploaded Indus versionCode is lower than `8005` and its signing
 certificate matches the fingerprints above. Local history alone cannot prove the published identity.
+For this update, use the universal APK. The old split APKs from `1.1.1+4004` have
+codes `5004`, `6004`, and `8004`; rebuilding a universal APK with code `4004` does
+not exceed those uploads. Increase `pubspec.yaml` for each later store release.
 Missing signing configuration now fails the release build. It never falls back to the debug key.
 `android/key.properties.example` documents the required fields; use the original credentials.
 Dono files `.gitignore` me hain — inhe GitHub par mat daalna, aur kahin safe backup rakhna.
@@ -95,4 +100,6 @@ cd firebase_rules_tests && ...    # Firestore rules tests (Node + Firebase emula
 ```
 
 ## Firestore rules deploy
-Rules unchanged hain. Badalni ho to: `firebase deploy --only firestore:rules`
+Android project ke rules: `firebase deploy --project roomiehisab-app --only firestore:rules`.
+Push notification functions aur device security rules deploy karne ke liye
+[NOTIFICATIONS.md](NOTIFICATIONS.md) follow karein. Sirf APK install karne se server triggers deploy nahi hote.

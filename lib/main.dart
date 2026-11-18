@@ -6,6 +6,7 @@
 library;
 
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
@@ -16,12 +17,19 @@ import 'firebase_options.dart';
 import 'state/app_binding.dart';
 import 'state/auth_controller.dart';
 import 'state/household_controller.dart';
+import 'state/notification_controller.dart';
 import 'ui/screens/dashboard_screen.dart';
 import 'ui/screens/onboarding_screen.dart';
 import 'ui/screens/simple_screens.dart';
 import 'ui/screens/splash_screen.dart';
 import 'ui/theme.dart';
 import 'ui/widgets/offline_gate.dart';
+
+@pragma('vm:entry-point')
+Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
+  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+  // Notification payloads are displayed by Android while the app is closed.
+}
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -41,6 +49,9 @@ Future<void> main() async {
       return;
     }
     await Firebase.initializeApp(options: options);
+    if (NotificationController.supported) {
+      FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
+    }
   } catch (e) {
     setupError = e.toString();
   }
@@ -99,7 +110,7 @@ class _RootState extends State<_Root> {
     // rebuilds when either of them calls update().
     return GetBuilder<AuthController>(
       builder: (_) => GetBuilder<HouseholdController>(
-        builder: (_) {
+        builder: (_) => GetBuilder<NotificationController>(builder: (_) {
           final splash = !_auth.ready || !_splashShown;
           return AnimatedSwitcher(
             duration: const Duration(milliseconds: 450),
@@ -108,7 +119,7 @@ class _RootState extends State<_Root> {
                 ? const SplashScreen(key: ValueKey('splash'))
                 : KeyedSubtree(key: const ValueKey('app'), child: _screen()),
           );
-        },
+        }),
       ),
     );
   }
@@ -142,12 +153,19 @@ class _RootState extends State<_Root> {
       );
     }
 
+    final notifications = Get.find<NotificationController>();
     return DashboardScreen(
       key: ValueKey(household.id),
       user: user,
       state: state,
       household: household,
       onSignOut: auth.signOutUser,
+      notificationRequest: notifications.openRequest,
+      notificationTab: notifications.openedHouseholdId == household.id
+          ? (notifications.openedTab == 'flat'
+              ? DashTab.flat
+              : DashTab.activity)
+          : null,
     );
   }
 }

@@ -1,5 +1,46 @@
 # Roomie Expense Track: Android release audit
 
+## 18 November 2026: Indus version rejection follow-up
+
+The portal rejected the uploaded APK with `higher version already present`.
+The notification release reused universal version `1.1.1` / code `4004`.
+Inspection of the currently available APKs found:
+
+| APK | Version name | Version code |
+| --- | --- | --- |
+| Universal `app-release.apk` (before rebuild) | 1.1.1 | 4004 |
+| `app-armeabi-v7a-release.apk` | 1.1.1 | 5004 |
+| `app-arm64-v8a-release.apk` | 1.1.1 | 6004 |
+| `app-x86_64-release.apk` | 1.1.1 | 8004 |
+
+Flutter's ABI version offsets explain why incrementing only to `4005` would not
+exceed every existing artifact. The new universal candidate is **1.1.2 (8005)**.
+`pubspec.yaml` is the source of both Android version fields; do not override it
+with an older `--build-number` when preparing the store upload.
+
+The actual highest version in Indus is not exposed in the supplied screenshot.
+`8005` exceeds all locally observed APK codes, but the portal's highest uploaded
+code must still be below it. The existing package and original release signing
+key are reused. Choose the new universal APK by its exact filename; selecting an
+old split APK will upload that old version again. Notification server deployment
+remains pending at the user's request; this version-only fix does not deploy it.
+
+The new release build passed. `aapt` and output metadata confirm package
+`com.roomiehisab_app`, version name `1.1.2`, version code `8005`, minimum SDK 24,
+target SDK 36, and ARM 32-bit, ARM 64-bit and x86_64 libraries. `apksigner` verifies
+the same SHA-256 certificate listed in the historical audit; `zipalign -c -P 16 4`
+passes. The upload copy has an explicit versioned filename:
+
+```text
+build/app/outputs/flutter-apk/roomie-expense-track-1.1.2-8005.apk
+SHA-256: 9B2F45533304B5993FA09DFDE187A18FE797254B77E76FF9B712EABCAE042C5C
+```
+
+Remove the old file from the existing Indus draft and select this file. This
+follow-up prepares and verifies the APK; it does not upload or submit it.
+
+The 14 November audit below is historical and describes the earlier candidate.
+
 Audit date: 14 November 2026 (Asia/Kolkata).
 
 ## Release status

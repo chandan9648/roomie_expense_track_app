@@ -24,3 +24,8 @@ android/app/*.jks
 android/app/*.keystore
 
 privacy-policy.html
+
+# Firebase Functions / emulator output
+functions/node_modules/
+*-debug.log
+.firebase/

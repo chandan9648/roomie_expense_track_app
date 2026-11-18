@@ -1,0 +1,19 @@
+{
+  "name": "roomie-notifications",
+  "private": true,
+  "main": "src/index.js",
+  "engines": { "node": "22" },
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "test:rules": "node --test test/*.rules.js",
+    "check": "node --check src/index.js && node --check src/notifications.js"
+  },
+  "dependencies": {
+    "firebase-admin": "^13.6.0",
+    "firebase-functions": "^6.6.0"
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^5.0.0",
+    "firebase": "^12.0.0"
+  }
+}

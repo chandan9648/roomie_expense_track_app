@@ -37,6 +37,8 @@ class AuthController extends GetxController {
 
   final GoogleSignIn _google = GoogleSignIn(scopes: const ['email', 'profile']);
   StreamSubscription<User?>? _sub;
+  Future<void> Function()? beforeSignOut;
+  void Function()? onSignOutFailed;
 
   User? _user;
   bool _ready = false;
@@ -95,6 +97,13 @@ class AuthController extends GetxController {
   /// why instead of closing as if it had worked.
   Future<void> signOutUser() async {
     try {
+      await beforeSignOut?.call();
+    } catch (e) {
+      onSignOutFailed?.call();
+      throw const AppError(
+          'Could not disconnect notifications. Check your internet and try signing out again.');
+    }
+    try {
       await _google.signOut();
     } catch (e) {
       // The Firebase session below is what actually matters.
@@ -104,6 +113,7 @@ class AuthController extends GetxController {
       await FirebaseAuth.instance.signOut();
     } catch (e) {
       logAuthError('sign-out', e);
+      onSignOutFailed?.call();
       rethrow;
     }
   }

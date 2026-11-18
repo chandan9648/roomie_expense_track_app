@@ -7,6 +7,7 @@ import 'package:get/get.dart';
 
 import 'auth_controller.dart';
 import 'household_controller.dart';
+import 'notification_controller.dart';
 
 class AppBinding extends Bindings {
   @override
@@ -15,8 +16,17 @@ class AppBinding extends Bindings {
     // binding once it is.
     final auth = Get.put(AuthController(), permanent: true);
     final household = Get.put(HouseholdController(), permanent: true);
+    final notifications = Get.put(NotificationController(), permanent: true);
+    auth.beforeSignOut = notifications.prepareSignOut;
+    auth.onSignOutFailed = notifications.resumeAfterFailedSignOut;
     // The household listeners follow whoever is signed in. setUser ignores
     // repeats, so the many unrelated auth updates cost nothing.
-    auth.addListener(() => household.setUser(auth.user));
+    void syncUser() {
+      household.setUser(auth.user);
+      notifications.setUser(auth.user);
+    }
+
+    auth.addListener(syncUser);
+    syncUser();
   }
 }

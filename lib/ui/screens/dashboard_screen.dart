@@ -11,6 +11,7 @@ import '../../core/settlements.dart';
 import '../../core/types.dart';
 import '../../data/households.dart';
 import '../../state/household_controller.dart';
+import '../../state/notification_controller.dart';
 import '../theme.dart';
 import '../widgets/confirm_dialog.dart';
 import '../widgets/activity_panel.dart';
@@ -20,6 +21,7 @@ import '../widgets/export_sheet.dart';
 import '../widgets/household_panel.dart';
 import '../widgets/member_balances.dart';
 import '../widgets/month_picker.dart';
+import '../widgets/notification_settings.dart';
 import '../widgets/primitives.dart';
 import '../widgets/settlement_panel.dart';
 import '../widgets/settlement_cycle_sheet.dart';
@@ -39,12 +41,16 @@ class DashboardScreen extends StatefulWidget {
     required this.state,
     required this.household,
     required this.onSignOut,
+    this.notificationRequest = 0,
+    this.notificationTab,
   });
 
   final User user;
   final HouseholdController state;
   final Household household;
   final VoidCallback onSignOut;
+  final int notificationRequest;
+  final DashTab? notificationTab;
 
   @override
   State<DashboardScreen> createState() => _DashboardScreenState();
@@ -57,6 +63,21 @@ class _DashboardScreenState extends State<DashboardScreen> {
   String _notice = '';
   String _error = '';
   bool _copied = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _tab = widget.notificationTab ?? DashTab.overview;
+  }
+
+  @override
+  void didUpdateWidget(covariant DashboardScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.notificationRequest != oldWidget.notificationRequest &&
+        widget.notificationTab != null) {
+      _tab = widget.notificationTab!;
+    }
+  }
 
   void _setNotice(String message) {
     if (mounted) setState(() => _notice = message);
@@ -393,6 +414,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
           ],
         ),
         actions: [
+          if (NotificationController.supported)
+            AppIconButton(
+              icon: Icons.notifications_outlined,
+              tooltip: 'Notification settings',
+              onPressed: () => showNotificationSettings(context),
+            ),
           AppIconButton(
             icon: _copied ? Icons.check : Icons.copy_outlined,
             tooltip:
