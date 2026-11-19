@@ -16,21 +16,30 @@ import '../data/households.dart';
 /// account changes, notification permissions and taps after a cold launch.
 class NotificationController extends GetxController
     with WidgetsBindingObserver {
+  NotificationController(
+      {FirebaseMessaging? messaging, FirebaseFirestore? firestore})
+      : _messaging = messaging ?? FirebaseMessaging.instance,
+        _db = firestore ?? FirebaseFirestore.instance;
+
   static const _native = MethodChannel('roomiehisab/notifications');
   static bool get supported =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
-  final _messaging = FirebaseMessaging.instance;
+  final FirebaseMessaging _messaging;
+  final FirebaseFirestore _db;
   final List<StreamSubscription<dynamic>> _subscriptions = [];
   Future<void> _work = Future.value();
   String? _uid;
   String? _token;
   int _generation = 0;
   bool _suspended = false;
+  bool _needsTokenReset = false;
   Timer? _retry;
   int _retries = 0;
   Map<String, dynamic>? _pendingTap;
   bool _opening = false;
+  final Set<String> _shownEvents = {};
+  String? _openedEvent;
 
   bool enabled = false;
   bool busy = false;
@@ -79,6 +88,7 @@ class NotificationController extends GetxController
 
   void setUser(User? user) {
     if (_uid == user?.uid) return;
+    final previousUid = _uid;
     _generation++;
     _uid = user?.uid;
     _token = null;
@@ -88,6 +98,22 @@ class NotificationController extends GetxController
     enabled = false;
     error = '';
     openedHouseholdId = null;
+    _openedEvent = null;
+    _shownEvents.clear();
+    if (previousUid != null && supported) {
+      _needsTokenReset = true;
+      // Also revoke the installation token after an auth-state logout that
+      // did not originate from the logout button (for example a revoked user).
+      _work = _work.then((_) async {
+        try {
+          await _messaging.deleteToken().timeout(const Duration(seconds: 12));
+          _needsTokenReset = false;
+          await _native.invokeMethod<void>('clear');
+        } catch (e) {
+          debugPrint('Notification account cleanup failed: $e');
+        }
+      });
+    }
     if (user != null) {
       syncToken();
       unawaited(_openPendingTap());
@@ -105,7 +131,7 @@ class NotificationController extends GetxController
   }
 
   DocumentReference<Map<String, dynamic>> _device(String uid, String token) =>
-      FirebaseFirestore.instance
+      _db
           .collection('users')
           .doc(uid)
           .collection('devices')
@@ -118,6 +144,12 @@ class NotificationController extends GetxController
     error = '';
     update();
     try {
+      if (_needsTokenReset) {
+        // Do not map a previous account's still-valid token to a new account
+        // after a failed revocation. Retry revocation before registration.
+        await _messaging.deleteToken().timeout(const Duration(seconds: 12));
+        _needsTokenReset = false;
+      }
       await _native.invokeMethod<void>('initialize');
       final permission = await _messaging.requestPermission();
       if (generation != _generation || _suspended) return;
@@ -152,6 +184,7 @@ class NotificationController extends GetxController
       if (generation != _generation || _suspended) return;
       enabled = true;
       _retries = 0;
+      _retry?.cancel();
       unawaited(_openPendingTap());
     } catch (e) {
       if (generation != _generation || _suspended) return;
@@ -215,17 +248,21 @@ class NotificationController extends GetxController
       // Also reject an in-flight push if membership was revoked after sending.
       final hid = message.data['householdId'];
       if (hid == null ||
-          !(await memberRef(hid, _uid!)
+          !(await memberRef(hid, _uid!, firestore: _db)
                   .get(const GetOptions(source: Source.server)))
               .exists) {
         return;
       }
       if (_suspended || message.data['recipientUid'] != _uid) return;
+      final event = message.data['eventId'];
+      if (event == null || _shownEvents.contains(event)) return;
+      _shownEvents.add(event);
       await _native.invokeMethod<void>('show', {
         'title': message.notification?.title,
         'body': message.notification?.body,
         'data': message.data,
       });
+      if (_shownEvents.length > 200) _shownEvents.remove(_shownEvents.first);
     } catch (e) {
       debugPrint('Foreground notification failed: $e');
     }
@@ -247,22 +284,28 @@ class NotificationController extends GetxController
       _pendingTap = null;
       return;
     }
+    if (data['eventId'] != null && data['eventId'] == _openedEvent) {
+      _pendingTap = null;
+      return;
+    }
     _opening = true;
     final generation = _generation;
     try {
       final hid = data['householdId'] as String;
-      final member = await memberRef(hid, uid)
-          .get(const GetOptions(source: Source.server));
+      final member = await memberRef(hid, uid, firestore: _db)
+          .get(const GetOptions(source: Source.server))
+          .timeout(const Duration(seconds: 12));
       if (generation != _generation || _suspended) return;
       if (!member.exists) {
         _pendingTap = null;
         return;
       }
-      await switchHousehold(uid, hid);
+      await switchHousehold(uid, hid, firestore: _db);
       if (generation != _generation || _suspended) return;
       openedHouseholdId = hid;
       openedTab = data['tab'] == 'flat' ? 'flat' : 'activity';
       openRequest++;
+      _openedEvent = data['eventId'] as String?;
       if (identical(_pendingTap, data)) _pendingTap = null;
       update();
     } catch (e) {

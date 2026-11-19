@@ -3,6 +3,7 @@ const { getFirestore } = require("firebase-admin/firestore");
 const { getMessaging } = require("firebase-admin/messaging");
 const { onDocumentCreated, onDocumentWrittenWithAuthContext } = require("firebase-functions/v2/firestore");
 const { setGlobalOptions } = require("firebase-functions/v2");
+const logger = require("firebase-functions/logger");
 const { expenseUpdate, settlementUpdate, householdUpdate, memberUpdate, sendUpdate } = require("./notifications");
 
 initializeApp();
@@ -11,8 +12,16 @@ setGlobalOptions({ region: "us-central1", maxInstances: 10, timeoutSeconds: 120 
 const db = getFirestore();
 
 async function deliver(event, update) {
-  await sendUpdate({ db, messaging: getMessaging(), eventId: event.id,
-    eventTime: event.time, householdId: event.params.hid, update });
+  try {
+    await sendUpdate({ db, messaging: getMessaging(), eventId: event.id,
+      eventTime: event.time, householdId: event.params.hid, update });
+  } catch (error) {
+    logger.error("Notification delivery requires retry", {
+      eventId: event.id, householdId: event.params.hid,
+      action: update?.action, error: error.message,
+    });
+    throw error;
+  }
 }
 
 async function actorName(uid) {

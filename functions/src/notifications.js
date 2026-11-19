@@ -17,6 +17,7 @@ function expenseUpdate(log) {
   if (!verb || !log.actorUid || !log.details?.description || !Number.isInteger(log.details.amountPaise)) return null;
   return {
     actorUid: log.actorUid,
+    title: { expense_added: "New Expense Added", expense_updated: "Expense Updated", expense_deleted: "Expense Deleted" }[log.action],
     body: `${clean(log.actorName) || "A roommate"} ${verb} ${clean(log.details.description)} (${money(log.details.amountPaise)}).`,
     action: log.action, entityId: log.entityId, tab: "activity",
   };
@@ -67,7 +68,10 @@ function memberUpdate(before, after, memberId, actorUid, actorName) {
 
 function messageFor(update, householdId, householdName, eventId, recipientUid) {
   return {
-    notification: { title: `${clean(householdName, 60) || "Your flat"} · Update`, body: update.body },
+    notification: {
+      title: update.title || `${clean(householdName, 60) || "Your flat"} · Update`,
+      body: `${update.body} (${clean(householdName, 60) || "Your flat"})`,
+    },
     data: {
       householdId, eventId: hash(eventId), recipientUid,
       action: update.action, entityId: String(update.entityId || ""), tab: update.tab,
@@ -96,7 +100,8 @@ async function sendUpdate({ db, messaging, eventId, eventTime, householdId, upda
   const household = db.collection("households").doc(householdId);
   const [flat, members] = await Promise.all([household.get(), household.collection("members").get()]);
   if (!flat.exists) return;
-  const recipients = members.docs.filter((m) => m.id !== update.actorUid);
+  const recipients = members.docs.filter((m) => m.id !== update.actorUid &&
+    (!m.createTime || m.createTime.toMillis() <= time));
   const devices = (await Promise.all(recipients.map(async (member) => {
     const registrations = await db.collection("users").doc(member.id).collection("devices").get();
     return registrations.docs.map((registration) => ({ uid: member.id, registration }));
@@ -106,24 +111,25 @@ async function sendUpdate({ db, messaging, eventId, eventTime, householdId, upda
   let retryNeeded = false;
   for (let start = 0; start < devices.length; start += 100) {
     const claimed = [];
-    for (const device of devices.slice(start, start + 100)) {
+    await Promise.all(devices.slice(start, start + 100).map(async (device) => {
       const receipt = db.collection("notificationDeliveries").doc(hash(`${eventId}:${device.uid}:${device.registration.id}`));
       const lease = hash(`${now()}:${Math.random()}:${eventId}`);
       const claim = await db.runTransaction(async (tx) => {
         const [existing, membership, registration] = await Promise.all([
           tx.get(receipt), tx.get(household.collection("members").doc(device.uid)), tx.get(device.registration.ref),
         ]);
-        if (existing.data()?.sent || !membership.exists || !registration.exists) return "skip";
+        if (existing.data()?.sent || !membership.exists || !registration.exists ||
+            (membership.createTime && membership.createTime.toMillis() > time)) return "skip";
         const data = registration.data();
         if (data.platform !== "android" || typeof data.token !== "string" || !data.token) return "skip";
         if (existing.data()?.leaseUntil > now()) return "busy";
         tx.set(receipt, { lease, leaseUntil: now() + 300000, expiresAt: new Date(now() + 7 * 86400000) });
         return { token: data.token };
       });
-      if (claim === "busy") { retryNeeded = true; continue; }
-      if (claim === "skip") continue;
+      if (claim === "busy") { retryNeeded = true; return; }
+      if (claim === "skip") return;
       claimed.push({ ...device, receipt, lease, token: claim.token });
-    }
+    }));
     if (!claimed.length) continue;
     let responses;
     try {

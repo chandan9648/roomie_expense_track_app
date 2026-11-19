@@ -147,6 +147,8 @@ class HouseholdController extends GetxController {
     final gen = _profileGen;
     _profileSub?.cancel();
     _profileSub = null;
+    _profile = null;
+    _setActive(null);
     final user = _user;
 
     if (user == null) {
@@ -161,6 +163,27 @@ class HouseholdController extends GetxController {
     _profileLoading = true;
     _profileError = '';
     update();
+
+    // Attach the cached/live profile before refreshing identity. A slow or
+    // offline write must not hide an existing household behind onboarding.
+    _profileSub = profileRef(user.uid).snapshots().listen(
+      (snap) {
+        if (gen != _profileGen) return;
+        final data = snap.data();
+        _profile =
+            snap.exists && data != null ? UserProfile.fromMap(data) : null;
+        _profileLoading = false;
+        _profileError = '';
+        _setActive(_profile?.householdId);
+        update();
+      },
+      onError: (Object caught) {
+        if (gen != _profileGen) return;
+        _profileError = describeError(caught);
+        _profileLoading = false;
+        update();
+      },
+    );
 
     () async {
       try {
@@ -182,25 +205,6 @@ class HouseholdController extends GetxController {
         update();
         return;
       }
-      if (gen != _profileGen) return;
-
-      _profileSub = profileRef(user.uid).snapshots().listen(
-        (snap) {
-          if (gen != _profileGen) return;
-          final data = snap.data();
-          _profile =
-              snap.exists && data != null ? UserProfile.fromMap(data) : null;
-          _profileLoading = false;
-          _setActive(_profile?.householdId);
-          update();
-        },
-        onError: (Object caught) {
-          if (gen != _profileGen) return;
-          _profileError = describeError(caught);
-          _profileLoading = false;
-          update();
-        },
-      );
     }();
   }
 
@@ -249,6 +253,11 @@ class HouseholdController extends GetxController {
     var recovering = false;
 
     _householdLoading = true;
+    _household = null;
+    _members = const [];
+    _expenses = const [];
+    _auditLogs = const [];
+    _settlementRecords = const [];
     _membersLoaded = false;
     _expensesLoaded = false;
     _auditLogsLoaded = false;

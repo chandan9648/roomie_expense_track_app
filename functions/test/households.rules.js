@@ -1,19 +1,20 @@
 /**
  * Executable proof that `firestore.rules` does what the README claims.
  *
- * These run against the Firestore emulator — `npm run test:rules` starts it.
+ * Run these with the Firestore emulator using the root firebase.json config.
  * Every assertion is phrased as the thing an attacker or an honest user would
  * actually try, so a rule change that opens a hole fails a named test.
  */
 
-import { readFileSync } from "node:fs";
-import {
+const { readFileSync } = require("node:fs");
+const { resolve } = require("node:path");
+const assert = require("node:assert/strict");
+const {
   assertFails,
   assertSucceeds,
   initializeTestEnvironment,
-  type RulesTestEnvironment,
-} from "@firebase/rules-unit-testing";
-import {
+} = require("@firebase/rules-unit-testing");
+const {
   collection,
   deleteDoc,
   doc,
@@ -22,19 +23,18 @@ import {
   setDoc,
   updateDoc,
   writeBatch,
-  type Firestore,
-} from "firebase/firestore";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+} = require("firebase/firestore");
+const { after: afterAll, before: beforeAll, beforeEach, describe, it } = require("node:test");
 
-const PROJECT_ID = "roomiehisab-rules-test";
+const PROJECT_ID = "demo-roomie-notifications";
 
 const H1_CODE = "CODE123456";
 const H2_CODE = "CODE999999";
 
-let testEnv: RulesTestEnvironment;
+let testEnv;
 
 /** A member document that satisfies `validMember`. */
-const member = (uid: string, role: "admin" | "member", joinedVia = "") => ({
+const member = (uid, role, joinedVia = "") => ({
   uid,
   displayName: uid,
   email: `${uid}@example.com`,
@@ -45,7 +45,7 @@ const member = (uid: string, role: "admin" | "member", joinedVia = "") => ({
 });
 
 /** An expense document that satisfies `validExpense`. */
-const expense = (over: Record<string, unknown> = {}) => ({
+const expense = (over = {}) => ({
   description: "Detergent",
   amountPaise: 1000,
   date: "2026-10-16",
@@ -62,18 +62,18 @@ const expense = (over: Record<string, unknown> = {}) => ({
  * at runtime, so the cast is confined to this one helper instead of being
  * repeated at every assertion.
  */
-const asDb = (instance: unknown): Firestore => instance as Firestore;
+const asDb = (instance) => instance;
 
 // Who is who: alice admins H1, bob is a plain member of H1, carol admins H2,
 // dave belongs to nothing, and eve created H3 but has no member row yet.
-const as = (uid: string): Firestore => asDb(testEnv.authenticatedContext(uid).firestore());
-const anon = (): Firestore => asDb(testEnv.unauthenticatedContext().firestore());
+const as = (uid) => asDb(testEnv.authenticatedContext(uid).firestore());
+const anon = () => asDb(testEnv.unauthenticatedContext().firestore());
 
 beforeAll(async () => {
   testEnv = await initializeTestEnvironment({
     projectId: PROJECT_ID,
     firestore: {
-      rules: readFileSync("firestore.rules", "utf8"),
+      rules: readFileSync(resolve(__dirname, "../../firestore.rules"), "utf8"),
       host: "127.0.0.1",
       port: 8080,
     },
@@ -154,7 +154,7 @@ describe("user profiles", () => {
     // The exact first-sign-in path in `ensureProfile`: read a profile that does
     // not exist yet, then write it. dave has no seeded `users/dave` document.
     const snap = await assertSucceeds(getDoc(doc(as("dave"), "users/dave")));
-    expect(snap.exists()).toBe(false);
+    assert.equal(snap.exists(), false);
     await assertSucceeds(
       setDoc(doc(as("dave"), "users/dave"), {
         uid: "dave",
@@ -244,9 +244,9 @@ describe("households", () => {
 describe("invites", () => {
   it("lets any signed-in user redeem a code they were given", async () => {
     const snap = await assertSucceeds(getDoc(doc(as("dave"), "invites/" + H1_CODE)));
-    expect(snap.data()?.householdId).toBe("H1");
-    // Only the flat's name is exposed — the same thing the inviter would say.
-    expect(Object.keys(snap.data() ?? {}).sort()).toEqual([
+    assert.equal(snap.data()?.householdId, "H1");
+    // The invite exposes the flat name and the metadata shown below.
+    assert.deepEqual(Object.keys(snap.data() ?? {}).sort(), [
       "code",
       "createdAt",
       "createdBy",
@@ -526,7 +526,7 @@ describe("expenses", () => {
     );
   });
 
-  it.each([
+  for (const [label, override] of [
     ["a negative amount", { amountPaise: -500 }],
     ["a zero amount", { amountPaise: 0 }],
     ["a fractional amount", { amountPaise: 10.5 }],
@@ -538,11 +538,13 @@ describe("expenses", () => {
     ["a malformed date", { date: "16/10/2026" }],
     ["a partial date", { date: "2026-10" }],
     ["a missing field", { notes: undefined }],
-  ])("rejects %s", async (_label, override) => {
-    const data = expense(override as Record<string, unknown>);
-    if ("notes" in override && override.notes === undefined) delete (data as { notes?: unknown }).notes;
+  ]) {
+    it(`rejects ${label}`, async () => {
+    const data = expense(override);
+    if ("notes" in override && override.notes === undefined) delete data.notes;
     await assertFails(setDoc(doc(as("alice"), "households/H1/expenses/bad"), data));
-  });
+    });
+  }
 
   it("rejects an unknown extra field", async () => {
     await assertFails(
@@ -641,7 +643,7 @@ describe("audit logs", () => {
     batch.set(doc(db, "households/H1/expenses/E3"), expense({
       description: "groceries", amountPaise: 1250, date: "2026-11-02", payerName: "Alice",
     }));
-    batch.set(doc(db, "households/H1/auditLogs/L3"), entry);
+    batch.set(doc(db, "households/H1/auditLogs/L3"), { ...entry, entityId: "E3" });
     await assertSucceeds(batch.commit());
     await assertFails(updateDoc(doc(as("alice"), "households/H1/auditLogs/L3"), { summary: "changed" }));
     await assertFails(deleteDoc(doc(as("alice"), "households/H1/auditLogs/L3")));
@@ -704,3 +706,65 @@ describe("settlement records", () => {
     }));
   });
 });
+
+it("creates household, creator membership, invite and active profile atomically", async () => {
+  const db = as("dave");
+  const batch = writeBatch(db);
+  batch.set(doc(db, "households/atomic"), {
+    name: "Atomic flat", createdBy: "dave", inviteCode: "ATOMIC1234", createdAt: 1,
+  });
+  batch.set(doc(db, "households/atomic/members/dave"), member("dave", "admin"));
+  batch.set(doc(db, "invites/ATOMIC1234"), {
+    code: "ATOMIC1234", householdId: "atomic", householdName: "Atomic flat", createdBy: "dave", createdAt: 1,
+  });
+  batch.set(doc(db, "users/dave"), { householdId: "atomic", householdIds: ["atomic"] });
+  await assertSucceeds(batch.commit());
+  await assertSucceeds(getDoc(doc(db, "households/atomic")));
+});
+
+it("a stale invite document cannot authorize a join after code rotation", async () => {
+  await updateDoc(doc(as("alice"), "households/H1"), { inviteCode: "ROTATED123" });
+  await assertSucceeds(getDoc(doc(as("dave"), `invites/${H1_CODE}`)));
+  await assertFails(setDoc(doc(as("dave"), "households/H1/members/dave"), member("dave", "member", H1_CODE)));
+});
+
+it("another admin cannot remove or demote the household creator", async () => {
+  await updateDoc(doc(as("alice"), "households/H1/members/bob"), { role: "admin" });
+  await assertFails(updateDoc(doc(as("bob"), "households/H1/members/alice"), { role: "member" }));
+  await assertFails(deleteDoc(doc(as("bob"), "households/H1/members/alice")));
+});
+
+function audit(action, entityId, data, actorUid = "alice") {
+  const { description, amountPaise, date, paidBy, payerName, notes } = data;
+  return {
+    actorUid, actorName: actorUid, actorEmail: `${actorUid}@example.com`,
+    action, entityId, summary: action, timestamp: 100,
+    details: { description, amountPaise, date, paidBy, payerName, notes },
+  };
+}
+
+it("expense edits and deletions commit with matching immutable notification history", async () => {
+  const db = as("alice");
+  const data = expense({ amountPaise: 1500 });
+  const edit = writeBatch(db);
+  edit.set(doc(db, "households/H1/expenses/e1"), data);
+  edit.set(doc(db, "households/H1/auditLogs/edit"), audit("expense_updated", "e1", data));
+  await assertSucceeds(edit.commit());
+  const remove = writeBatch(db);
+  remove.delete(doc(db, "households/H1/expenses/e1"));
+  remove.set(doc(db, "households/H1/auditLogs/remove"), audit("expense_deleted", "e1", data));
+  await assertSucceeds(remove.commit());
+});
+
+it("standalone, no-op and spoofed notification audit entries are rejected", async () => {
+  const db = as("alice");
+  await assertFails(setDoc(doc(db, "households/H1/auditLogs/noop"), audit("expense_updated", "e1", expense())));
+  await assertFails(setDoc(doc(db, "households/H1/auditLogs/fakeAdd"), audit("expense_added", "new", expense())));
+  await assertFails(setDoc(doc(db, "households/H1/auditLogs/fakeDelete"), audit("expense_deleted", "e1", expense())));
+  const batch = writeBatch(db);
+  batch.update(doc(db, "households/H1/expenses/e1"), { amountPaise: 2000 });
+  batch.set(doc(db, "households/H1/auditLogs/spoof"), audit("expense_updated", "e1", expense({ amountPaise: 2000 }), "bob"));
+  await assertFails(batch.commit());
+});
+
+

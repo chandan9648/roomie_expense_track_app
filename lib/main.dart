@@ -6,8 +6,10 @@
 library;
 
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -24,6 +26,7 @@ import 'ui/screens/simple_screens.dart';
 import 'ui/screens/splash_screen.dart';
 import 'ui/theme.dart';
 import 'ui/widgets/offline_gate.dart';
+import 'ui/widgets/app_exit_guard.dart';
 
 @pragma('vm:entry-point')
 Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
@@ -49,6 +52,7 @@ Future<void> main() async {
       return;
     }
     await Firebase.initializeApp(options: options);
+    if (kIsWeb) await FirebaseAuth.instance.setPersistence(Persistence.LOCAL);
     if (NotificationController.supported) {
       FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
     }
@@ -73,10 +77,13 @@ class RoomieHisabApp extends StatelessWidget {
       theme: buildTheme(),
       // Only a configured app has a Firebase to build the controllers on.
       initialBinding: configured ? AppBinding() : null,
-      builder: (context, child) =>
-          OfflineGate(child: child ?? const SizedBox()),
-      home:
-          configured ? const _Root() : SetupRequiredScreen(detail: setupError),
+      // Keep the connectivity overlay inside the root route, so confirmation
+      // dialogs remain visible and usable above it while the phone is offline.
+      home: OfflineGate(
+        child: configured
+            ? const _Root()
+            : AppExitGuard(child: SetupRequiredScreen(detail: setupError)),
+      ),
     );
   }
 }
@@ -125,6 +132,11 @@ class _RootState extends State<_Root> {
   }
 
   Widget _screen() {
+    final screen = _sessionScreen();
+    return screen is DashboardScreen ? screen : AppExitGuard(child: screen);
+  }
+
+  Widget _sessionScreen() {
     final auth = _auth;
     final state = _household;
 

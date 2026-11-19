@@ -55,7 +55,7 @@ service cloud.firestore {
     // still bootstrapping their own membership row.
     function isCreator(hid) {
       return signedIn()
-        && get(/databases/$(database)/documents/households/$(hid)).data.createdBy == uid();
+        && getAfter(/databases/$(database)/documents/households/$(hid)).data.createdBy == uid();
     }
 
     /** True when `code` is a live invite for exactly this household. */
@@ -63,7 +63,8 @@ service cloud.firestore {
       return code is string
         && code.size() >= 6 && code.size() <= 10
         && exists(/databases/$(database)/documents/invites/$(code))
-        && get(/databases/$(database)/documents/invites/$(code)).data.householdId == hid;
+        && get(/databases/$(database)/documents/invites/$(code)).data.householdId == hid
+        && get(/databases/$(database)/documents/households/$(hid)).data.inviteCode == code;
     }
 
     function validHousehold(d) {
@@ -242,6 +243,8 @@ service cloud.firestore {
         // an admin may change roles. Join metadata is immutable either way.
         allow update: if signedIn()
           && validMember(request.resource.data, memberId)
+          && (memberId != get(/databases/$(database)/documents/households/$(hid)).data.createdBy
+            || request.resource.data.role == 'admin')
           && request.resource.data.joinedAt == resource.data.joinedAt
           && request.resource.data.joinedVia == resource.data.joinedVia
           && (
@@ -250,7 +253,9 @@ service cloud.firestore {
           );
 
         // Leaving (self) or being removed by an admin.
-        allow delete: if signedIn() && (uid() == memberId || isAdmin(hid));
+        allow delete: if signedIn() && (uid() == memberId
+          || (isAdmin(hid)
+            && memberId != get(/databases/$(database)/documents/households/$(hid)).data.createdBy));
       }
 
       // ------------------------------------------------------------ expenses
@@ -341,6 +346,8 @@ service cloud.firestore {
               request.resource.data.action == 'expense_updated'
               && exists(expenseDoc(hid, request.resource.data.entityId))
               && existsAfter(expenseDoc(hid, request.resource.data.entityId))
+              && get(expenseDoc(hid, request.resource.data.entityId)).data
+                  != getAfter(expenseDoc(hid, request.resource.data.entityId)).data
               && auditDetailsMatch(
                 request.resource.data.details,
                 getAfter(expenseDoc(hid, request.resource.data.entityId)).data

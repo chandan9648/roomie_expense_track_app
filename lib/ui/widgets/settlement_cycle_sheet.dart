@@ -58,7 +58,7 @@ class _SettlementCycleSheetState extends State<_SettlementCycleSheet> {
       firstDate: DateTime(2000),
       lastDate: DateTime(2100),
     );
-    if (picked != null) {
+    if (picked != null && mounted) {
       controller.text = formatDateInput(todayISO(picked));
       setState(() => _error = '');
     }

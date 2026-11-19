@@ -1,12 +1,13 @@
 # Android push notifications
 
-**Status (18 November 2026):** implementation and signed release APK are ready.
-Flutter analysis, 57 Flutter tests, 12 notification server tests, four device-rule
-emulator tests, and debug/release Android builds passed. Functions deployment was
-blocked by the Android project's current billing plan. The user chose to keep the
-code/APK ready and leave server deployment pending. Do not expect live push
-delivery until Blaze is enabled and the deployment below completes. No two-phone
-delivery test has been performed yet.
+**Status (19 November 2026):** a read-only `functions:list` check against
+`roomiehisab-app` returned an empty list: none of the notification functions are
+deployed. Remote push cannot work until the backend is deployed. The earlier
+audit recorded a billing-plan blocker; confirm Blaze and deployment permissions
+before publishing. Billing and production resources were not changed by this
+audit. See [APP_AUDIT_REPORT.md](APP_AUDIT_REPORT.md) for current verification
+results. No Android phone/emulator was connected, so live delivery and restart
+acceptance tests remain pending.
 
 The app registers each signed-in Android installation with Firebase Cloud
 Messaging (FCM). Cloud Functions send visible notification payloads when another
@@ -30,6 +31,10 @@ Expense messages use the existing atomic audit records to identify the actual
 actor, rather than guessing from the payer. Flat/member changes use Firestore's
 authenticated event context. Expense writes made by old or third-party clients
 that do not write audit records will not generate expense notifications.
+Unchanged expense saves do not create activity. Transactional expense updates
+cannot recreate a deleted expense; creates reuse an installation form's expense
+ID on retry. Recipients are checked against current membership and its server
+creation time, so delayed events do not disclose old activity to new members.
 
 ## Firebase project and deployment
 
@@ -91,6 +96,9 @@ The dashboard bell opens connection status, Retry, and phone notification settin
   A stable Android notification tag coalesces an ambiguous retry into the same
   tray entry. Events older than 24 hours are dropped; receipts are leased to
   prevent concurrent trigger handlers sending the same device simultaneously.
+- Foreground events and duplicate tap callbacks are deduplicated in the client.
+  If token revocation fails during an account change, registration under the new
+  account waits for successful revocation rather than reusing the old token.
 
 ## Two-phone acceptance check
 

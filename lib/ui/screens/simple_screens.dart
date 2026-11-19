@@ -339,7 +339,7 @@ class AccessDeniedScreen extends StatefulWidget {
 
   final String uid;
   final String message;
-  final VoidCallback onSignOut;
+  final Future<void> Function() onSignOut;
 
   @override
   State<AccessDeniedScreen> createState() => _AccessDeniedScreenState();

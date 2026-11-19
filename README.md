@@ -20,7 +20,7 @@ or assume their Firestore data is shared. See [ANDROID_RELEASE_AUDIT.md](ANDROID
 - Export: **PDF** statement aur **Excel (.xlsx)** — share sheet se Downloads/Drive/WhatsApp me save
 - Access-denied recovery (stale token retry), Firestore write timeouts, saare error messages
 - Unit tests (`test/`) — settlements, money, dates, validation, invite, reports, xlsx/zip
-- Firestore rules + uske emulator tests (`firestore.rules`, `firebase_rules_tests/`)
+- Firestore rules + emulator tests (`firestore.rules`, `functions/test/*.rules.js`)
 - Android push notifications for roommates' expense, settlement and flat/member changes,
   including when the app is closed. See [NOTIFICATIONS.md](NOTIFICATIONS.md) for server deployment and phone setup.
 
@@ -96,7 +96,8 @@ Key kho gayi to app ka update kabhi nahi daal paoge.
 ## Tests
 ```bash
 flutter test                      # Dart unit tests
-cd firebase_rules_tests && ...    # Firestore rules tests (Node + Firebase emulator, original setup)
+npm.cmd --prefix functions test  # Notification backend tests
+firebase.cmd emulators:exec --only firestore --project demo-roomie-notifications "npm.cmd --prefix functions run test:rules"
 ```
 
 ## Firestore rules deploy

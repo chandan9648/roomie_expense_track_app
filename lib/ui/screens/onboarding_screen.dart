@@ -14,7 +14,8 @@ import '../widgets/primitives.dart';
 /// Upper-cases and strips spaces/dashes as the user types.
 class _InviteFormatter extends TextInputFormatter {
   @override
-  TextEditingValue formatEditUpdate(TextEditingValue oldValue, TextEditingValue newValue) {
+  TextEditingValue formatEditUpdate(
+      TextEditingValue oldValue, TextEditingValue newValue) {
     final text = normaliseInviteCode(newValue.text);
     return TextEditingValue(
       text: text,
@@ -38,7 +39,7 @@ class OnboardingScreen extends StatefulWidget {
   /// A failure from the profile listener. Without showing it here, a backend
   /// that cannot be reached looks like a normal "no household yet" screen.
   final String loadError;
-  final VoidCallback onSignOut;
+  final Future<void> Function() onSignOut;
 
   @override
   State<OnboardingScreen> createState() => _OnboardingScreenState();
@@ -107,7 +108,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     }
     _run('check', () async {
       final invite = await lookupInvite(_code.text);
-      if (!mounted) return;
+                              if (!mounted) return;
       if (invite == null) {
         setState(() => _codeError = 'No household uses that code.');
         return;
@@ -132,8 +133,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
-                Text(subtitle, style: const TextStyle(fontSize: 13.5, color: AppColors.slate500)),
+                Text(title,
+                    style: const TextStyle(
+                        fontWeight: FontWeight.w600, fontSize: 15)),
+                Text(subtitle,
+                    style: const TextStyle(
+                        fontSize: 13.5, color: AppColors.slate500)),
               ],
             ),
           ),
@@ -171,19 +176,24 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                     color: AppColors.indigo600)),
                             const SizedBox(height: 4),
                             const Text('Set up your flat',
-                                style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700)),
+                                style: TextStyle(
+                                    fontSize: 24, fontWeight: FontWeight.w700)),
                             const SizedBox(height: 4),
                             Text(
                               'Signed in as ${widget.user.displayName ?? widget.user.email ?? ''}',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontSize: 14, color: AppColors.slate500),
+                              style: const TextStyle(
+                                  fontSize: 14, color: AppColors.slate500),
                             ),
                           ],
                         ),
                       ),
                       AppIconButton(
-                          icon: Icons.logout, tooltip: 'Sign out', onPressed: () => confirmSignOut(context, widget.onSignOut)),
+                          icon: Icons.logout,
+                          tooltip: 'Sign out',
+                          onPressed: () =>
+                              confirmSignOut(context, widget.onSignOut)),
                     ],
                   ),
                   const SizedBox(height: 20),
@@ -205,11 +215,13 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           const Text('Rejoin a household',
-                              style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+                              style: TextStyle(
+                                  fontSize: 14, fontWeight: FontWeight.w600)),
                           const SizedBox(height: 4),
                           Text(
                             'You are still a member of ${rejoinable.length == 1 ? 'a household' : 'these households'}.',
-                            style: const TextStyle(fontSize: 14, color: AppColors.slate500),
+                            style: const TextStyle(
+                                fontSize: 14, color: AppColors.slate500),
                           ),
                           const SizedBox(height: 12),
                           Wrap(
@@ -218,10 +230,13 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                             children: [
                               for (final id in rejoinable)
                                 AppButton(
-                                  label: 'Open ${id.length > 6 ? id.substring(0, 6) : id}…',
+                                  label:
+                                      'Open ${id.length > 6 ? id.substring(0, 6) : id}…',
                                   variant: ButtonVariant.secondary,
-                                  onPressed: () =>
-                                      _run('join', () => switchHousehold(widget.user.uid, id)),
+                                  onPressed: () => _run(
+                                      'join',
+                                      () =>
+                                          switchHousehold(widget.user.uid, id)),
                                 ),
                             ],
                           ),
@@ -237,7 +252,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        _sectionHead(Icons.home_outlined, 'Create a household', 'You will be its admin.'),
+                        _sectionHead(Icons.home_outlined, 'Create a household',
+                            'You will be its admin.'),
                         const SizedBox(height: 16),
                         FieldBox(
                           label: 'Flat name',
@@ -250,7 +266,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                             decoration: const InputDecoration(
                                 hintText: 'Gomti Nagar Flat', counterText: ''),
                             onChanged: (_) {
-                              if (_nameError.isNotEmpty) setState(() => _nameError = '');
+                              if (_nameError.isNotEmpty) {
+                                setState(() => _nameError = '');
+                              }
                             },
                             onSubmitted: (_) => _create(),
                           ),
@@ -289,7 +307,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        _sectionHead(Icons.person_add_alt_outlined, 'Join with an invite code',
+                        _sectionHead(
+                            Icons.person_add_alt_outlined,
+                            'Join with an invite code',
                             'Ask a roommate for the flat code.'),
                         const SizedBox(height: 16),
                         FieldBox(
@@ -327,7 +347,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                 const TextSpan(text: 'That code opens '),
                                 TextSpan(
                                     text: _preview,
-                                    style: const TextStyle(fontWeight: FontWeight.w700)),
+                                    style: const TextStyle(
+                                        fontWeight: FontWeight.w700)),
                                 const TextSpan(text: '.'),
                               ],
                             )),
@@ -355,7 +376,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   const Text(
                     "An invite code is a credential: anyone who has it can join and see this flat's expenses. Admins can issue a new code at any time, which revokes the old one.",
                     textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 12, color: AppColors.slate500, height: 1.5),
+                    style: TextStyle(
+                        fontSize: 12, color: AppColors.slate500, height: 1.5),
                   ),
                 ],
               ),

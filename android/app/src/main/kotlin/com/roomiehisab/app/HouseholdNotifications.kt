@@ -63,6 +63,7 @@ class HouseholdNotifications(private val context: Context) {
             .setStyle(Notification.BigTextStyle().bigText(body))
             .setContentIntent(pending)
             .setAutoCancel(true)
+            .setOnlyAlertOnce(true)
             .setVisibility(Notification.VISIBILITY_PRIVATE)
         @Suppress("DEPRECATION")
         if (Build.VERSION.SDK_INT < 26) {

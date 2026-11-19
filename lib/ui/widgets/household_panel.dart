@@ -39,12 +39,14 @@ class _HouseholdPanelState extends State<HouseholdPanel> {
       TextEditingController(text: widget.household.name);
   Map<String, String> _otherNames = {};
   String _otherIdsKey = '';
+  bool _namesLoaded = false;
 
   bool get _isAdmin => widget.me?.role == MemberRole.admin;
 
-  List<String> get _otherIds => (widget.profile?.householdIds ?? const <String>[])
-      .where((id) => id != widget.household.id)
-      .toList();
+  List<String> get _otherIds =>
+      (widget.profile?.householdIds ?? const <String>[])
+          .where((id) => id != widget.household.id)
+          .toList();
 
   @override
   void initState() {
@@ -75,12 +77,18 @@ class _HouseholdPanelState extends State<HouseholdPanel> {
     final key = _otherIds.join(',');
     if (key == _otherIdsKey) return;
     _otherIdsKey = key;
+    _namesLoaded = false;
     if (key.isEmpty) {
       setStateSafe(() => _otherNames = {});
       return;
     }
     fetchHouseholdNames(key.split(',')).then((names) {
-      if (mounted && _otherIdsKey == key) setState(() => _otherNames = names);
+      if (mounted && _otherIdsKey == key) {
+        setState(() {
+          _otherNames = names;
+          _namesLoaded = true;
+        });
+      }
     });
   }
 
@@ -124,12 +132,15 @@ class _HouseholdPanelState extends State<HouseholdPanel> {
   Future<void> _copyCode() async {
     try {
       await Clipboard.setData(ClipboardData(text: widget.household.inviteCode));
+      if (!mounted) return;
       setState(() => _copied = true);
       Future.delayed(const Duration(seconds: 2), () {
         if (mounted) setState(() => _copied = false);
       });
     } catch (_) {
-      setState(() => _error = 'Could not copy automatically. The code is shown above.');
+      if (!mounted) return;
+      setState(() =>
+          _error = 'Could not copy automatically. The code is shown above.');
     }
   }
 
@@ -144,7 +155,10 @@ class _HouseholdPanelState extends State<HouseholdPanel> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (_error.isNotEmpty) ...[
-          AlertBox(tone: AlertTone.error, message: _error, onDismiss: () => setState(() => _error = '')),
+          AlertBox(
+              tone: AlertTone.error,
+              message: _error,
+              onDismiss: () => setState(() => _error = '')),
           const SizedBox(height: 20),
         ],
 
@@ -155,7 +169,8 @@ class _HouseholdPanelState extends State<HouseholdPanel> {
             children: [
               const CardHeader(
                 title: 'Invite code',
-                subtitle: 'Anyone with this code can join and see your expenses',
+                subtitle:
+                    'Anyone with this code can join and see your expenses',
                 icon: Icons.key_outlined,
               ),
               Padding(
@@ -164,7 +179,8 @@ class _HouseholdPanelState extends State<HouseholdPanel> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 16, vertical: 16),
                       decoration: BoxDecoration(
                         color: AppColors.slate900,
                         borderRadius: BorderRadius.circular(12),
@@ -207,7 +223,8 @@ class _HouseholdPanelState extends State<HouseholdPanel> {
                             onConfirm: () => _runConfirmed('rotate', () async {
                               if (me == null) return;
                               await rotateInviteCode(household, me.uid);
-                              widget.onNotice('A new invite code is live. The old one no longer works.');
+                              widget.onNotice(
+                                  'A new invite code is live. The old one no longer works.');
                             }),
                           ),
                         ),
@@ -216,7 +233,8 @@ class _HouseholdPanelState extends State<HouseholdPanel> {
                     const SizedBox(height: 12),
                     const Text(
                       'Codes are generated with 10 random characters from a 29-letter alphabet, and Firestore rules allow a lookup only of an exact code — the invite list itself cannot be browsed.',
-                      style: TextStyle(fontSize: 12, color: AppColors.slate500, height: 1.5),
+                      style: TextStyle(
+                          fontSize: 12, color: AppColors.slate500, height: 1.5),
                     ),
                   ],
                 ),
@@ -232,7 +250,8 @@ class _HouseholdPanelState extends State<HouseholdPanel> {
             children: [
               CardHeader(
                 title: 'Roommates',
-                subtitle: '${members.length} ${members.length == 1 ? 'member' : 'members'}',
+                subtitle:
+                    '${members.length} ${members.length == 1 ? 'member' : 'members'}',
                 icon: Icons.group_outlined,
               ),
               for (var i = 0; i < members.length; i++) ...[
@@ -274,7 +293,8 @@ class _HouseholdPanelState extends State<HouseholdPanel> {
                         onPressed: _name.text.trim() == household.name
                             ? null
                             : () => _run('rename', () async {
-                                  await renameHousehold(household.id, _name.text);
+                                  await renameHousehold(
+                                      household.id, _name.text);
                                   widget.onNotice('Flat name updated.');
                                 }),
                       ),
@@ -304,14 +324,17 @@ class _HouseholdPanelState extends State<HouseholdPanel> {
                   children: [
                     const Text(
                       'The dashboard shows one household at a time. Joining another flat with its invite code adds it here and makes it active — it never removes you from this one.',
-                      style: TextStyle(fontSize: 14, color: AppColors.slate600, height: 1.4),
+                      style: TextStyle(
+                          fontSize: 14, color: AppColors.slate600, height: 1.4),
                     ),
                     const SizedBox(height: 12),
                     if (otherIds.isEmpty)
                       const Text('This is the only household you belong to.',
-                          style: TextStyle(fontSize: 14, color: AppColors.slate500))
+                          style: TextStyle(
+                              fontSize: 14, color: AppColors.slate500))
                     else
-                      for (final id in otherIds)
+                      for (final id in otherIds.where(
+                          (id) => !_namesLoaded || _otherNames.containsKey(id)))
                         Padding(
                           padding: const EdgeInsets.only(bottom: 8),
                           child: AppButton(
@@ -338,9 +361,11 @@ class _HouseholdPanelState extends State<HouseholdPanel> {
                                   const SizedBox(
                                       width: 16,
                                       height: 16,
-                                      child: CircularProgressIndicator(strokeWidth: 2))
+                                      child: CircularProgressIndicator(
+                                          strokeWidth: 2))
                                 else
-                                  const Icon(Icons.repeat, size: 16, color: AppColors.slate600),
+                                  const Icon(Icons.repeat,
+                                      size: 16, color: AppColors.slate600),
                               ],
                             ),
                           ),
@@ -367,7 +392,8 @@ class _HouseholdPanelState extends State<HouseholdPanel> {
                   children: [
                     const Text(
                       "You will stop seeing this flat's expenses. Your past expenses stay in its history, and you can rejoin later with an invite code.",
-                      style: TextStyle(fontSize: 14, color: AppColors.slate600, height: 1.4),
+                      style: TextStyle(
+                          fontSize: 14, color: AppColors.slate600, height: 1.4),
                     ),
                     const SizedBox(height: 12),
                     AppButton(
@@ -379,7 +405,11 @@ class _HouseholdPanelState extends State<HouseholdPanel> {
                         context,
                         Confirmation(
                           title: 'Leave ${household.name}?',
-                          body: household.createdBy == me?.uid && members.length > 1
+                          body: household.createdBy == me?.uid &&
+                                  members.length > 1 &&
+                                  !members.any((m) =>
+                                      m.uid != me?.uid &&
+                                      m.role == MemberRole.admin)
                               ? 'You created this household. Make another roommate an admin first, so someone can still manage the invite code.'
                               : 'You will lose access to these expenses until you rejoin with an invite code.',
                           confirmLabel: 'Leave household',
@@ -441,7 +471,8 @@ class _HouseholdPanelState extends State<HouseholdPanel> {
                   '${member.email.isEmpty ? 'No email' : member.email} · joined ${formatDateISO(todayISO(DateTime.fromMillisecondsSinceEpoch(member.joinedAt)))}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 12, color: AppColors.slate500),
+                  style:
+                      const TextStyle(fontSize: 12, color: AppColors.slate500),
                 ),
               ],
             ),
@@ -481,7 +512,8 @@ class _HouseholdPanelState extends State<HouseholdPanel> {
                     body:
                         'They lose access to this household immediately. Their past expenses stay in the history but are left out of future splits.',
                     confirmLabel: 'Remove roommate',
-                    onConfirm: () => _runConfirmed('remove-${member.uid}', () async {
+                    onConfirm: () =>
+                        _runConfirmed('remove-${member.uid}', () async {
                       await removeMember(household.id, member.uid);
                       widget.onNotice('${member.displayName} was removed.');
                     }),

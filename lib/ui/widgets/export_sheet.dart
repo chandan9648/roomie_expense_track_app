@@ -90,7 +90,7 @@ class _ExportSheetState extends State<_ExportSheet> {
       firstDate: DateTime(2020, 1, 1),
       lastDate: DateTime(DateTime.now().year + 1, 12, 31),
     );
-    if (picked == null) return;
+    if (picked == null || !mounted) return;
     setState(() {
       if (start) {
         _startISO = todayISO(picked);
@@ -102,6 +102,7 @@ class _ExportSheetState extends State<_ExportSheet> {
   }
 
   Future<void> _download() async {
+    if (_busy) return;
     if (!_rangeValid) {
       setState(() => _error = 'Pick a start date on or before the end date.');
       return;

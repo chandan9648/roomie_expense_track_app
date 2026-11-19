@@ -5,7 +5,7 @@
   "engines": { "node": "22" },
   "scripts": {
     "test": "node --test test/*.test.js",
-    "test:rules": "node --test test/*.rules.js",
+    "test:rules": "node --test --test-concurrency=1 test/*.rules.js",
     "check": "node --check src/index.js && node --check src/notifications.js"
   },
   "dependencies": {

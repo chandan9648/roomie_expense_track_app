@@ -75,7 +75,8 @@ test("expense add, edit and delete name the actual actor, including admin loggin
 
 test("FCM payload requests a visible high-priority popup with a stable retry tag and private recipient route", () => {
   const message = messageFor(expenseUpdate(log), "H1", "Our flat", "event-1", "bob");
-  assert.ok(message.notification.title.includes("Our flat"));
+  assert.equal(message.notification.title, "New Expense Added");
+  assert.ok(message.notification.body.includes("Our flat"));
   assert.equal(message.data.recipientUid, "bob");
   assert.equal(message.data.householdId, "H1");
   assert.equal(message.android.notification.channelId, "household_updates");
@@ -187,4 +188,34 @@ test("settling many expenses produces one summary event", () => {
     totalPaise: 10000, startDate: "2026-11-01", endDate: "2026-11-18" }, "S1");
   assert.match(update.body, /settled 499 expenses/);
   assert.equal(update.action, "settlement_cycle_started");
+});
+
+for (const action of ["expense_added", "expense_updated", "expense_deleted"]) {
+  test(`${action} reaches all three other members and every device, excluding the actor`, async () => {
+    const { db, calls, args } = fixture();
+    db.rows.set("households/H1/members/dave", {});
+    await sendUpdate({ ...args, update: expenseUpdate({ ...log, action }) });
+    assert.deepEqual(calls.flat().map((m) => m.token).sort(), ["bob-phone", "bob-tablet", "carol-phone", "dave-phone"]);
+  });
+}
+
+test("delayed triggers do not send historical activity to members who joined later", async () => {
+  const { db, calls, args } = fixture();
+  const snapshot = db.snapshot.bind(db);
+  db.snapshot = (path) => ({ ...snapshot(path),
+    createTime: { toMillis: () => path === "households/H1/members/bob" ? now + 1 : now - 1000 },
+  });
+  await sendUpdate(args);
+  assert.deepEqual(calls.flat().map((m) => m.token), ["carol-phone"]);
+});
+
+test("fan-out stays within batch limits for a large group", async () => {
+  const { db, calls, args } = fixture();
+  for (let i = 0; i < 205; i++) {
+    db.rows.set(`households/H1/members/roommate${i}`, {});
+    db.rows.set(`users/roommate${i}/devices/phone`, { token: `phone-${i}`, platform: "android" });
+  }
+  await sendUpdate(args);
+  assert.equal(calls.flat().length, 208);
+  assert.ok(calls.every((batch) => batch.length <= 100));
 });

@@ -14,8 +14,10 @@ import 'dart:convert';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
 
 import '../core/errors.dart';
+import '../core/dates.dart';
 import '../core/invite.dart';
 import '../core/money.dart';
 import '../core/settlements.dart';
@@ -26,10 +28,12 @@ FirebaseFirestore get _db => FirebaseFirestore.instance;
 
 DocumentReference<Map<String, dynamic>> householdRef(String id) =>
     _db.collection('households').doc(id);
-CollectionReference<Map<String, dynamic>> membersRef(String id) =>
-    _db.collection('households').doc(id).collection('members');
-DocumentReference<Map<String, dynamic>> memberRef(String id, String uid) =>
-    membersRef(id).doc(uid);
+CollectionReference<Map<String, dynamic>> membersRef(String id,
+        {FirebaseFirestore? firestore}) =>
+    (firestore ?? _db).collection('households').doc(id).collection('members');
+DocumentReference<Map<String, dynamic>> memberRef(String id, String uid,
+        {FirebaseFirestore? firestore}) =>
+    membersRef(id, firestore: firestore).doc(uid);
 CollectionReference<Map<String, dynamic>> expensesRef(String id) =>
     _db.collection('households').doc(id).collection('expenses');
 CollectionReference<Map<String, dynamic>> auditLogsRef(String id) =>
@@ -54,32 +58,19 @@ Map<String, dynamic> _identity(User user) => {
 
 /// Creates the user profile document if this is their first sign-in, so
 /// `users/{uid}` always exists before any household work.
-Future<UserProfile> ensureProfile(User user) async {
-  final ref = profileRef(user.uid);
-  final snap = await ref.get();
-
-  if (!snap.exists) {
-    final profile = {
-      ..._identity(user),
-      'householdId': null,
-      'householdIds': <String>[],
-    };
-    await withTimeout(ref.set(profile), 'create your profile');
-    return UserProfile.fromMap(profile);
-  }
-
-  // Keep the display name and avatar in step with the Google account without
-  // disturbing household membership.
-  await withTimeout(ref.set(_identity(user), SetOptions(merge: true)),
+Future<void> ensureProfile(User user) async {
+  // Never reset household fields based on a cached/nonexistent snapshot: two
+  // devices can initialize a first profile concurrently. Missing household
+  // fields already default to null/[] in UserProfile.fromMap.
+  await withTimeout(
+      profileRef(user.uid).set(_identity(user), SetOptions(merge: true)),
       'refresh your profile');
-  return UserProfile.fromMap({...?snap.data(), ..._identity(user)});
 }
 
 /// Creates a household, its first (admin) member and its invite code.
 ///
-/// This runs as two writes rather than one batch on purpose: rules authorise
-/// the member and invite documents by reading the household `createdBy`
-/// field, and a batched write cannot see its own uncommitted documents.
+/// Rules use getAfter() to authorize the creator's membership and invite, so
+/// a failed setup cannot leave behind an orphan household.
 Future<Household> createHousehold(User user, String rawName) async {
   final name = validateHouseholdName(rawName);
   if (!name.ok) throw AppError(name.error!);
@@ -87,16 +78,6 @@ Future<Household> createHousehold(User user, String rawName) async {
   final ref = _db.collection('households').doc();
   final inviteCode = generateInviteCode();
   final createdAt = DateTime.now().millisecondsSinceEpoch;
-
-  await withTimeout(
-    ref.set({
-      'name': name.value,
-      'createdBy': user.uid,
-      'inviteCode': inviteCode,
-      'createdAt': createdAt,
-    }),
-    'create the household',
-  );
 
   final member = Member(
     uid: user.uid,
@@ -116,6 +97,12 @@ Future<Household> createHousehold(User user, String rawName) async {
   );
 
   final batch = _db.batch();
+  batch.set(ref, {
+    'name': name.value,
+    'createdBy': user.uid,
+    'inviteCode': inviteCode,
+    'createdAt': createdAt,
+  });
   batch.set(memberRef(ref.id, user.uid), member.toMap());
   batch.set(inviteRef(inviteCode), invite.toMap());
   batch.set(
@@ -230,8 +217,10 @@ Future<JoinResult> joinHouseholdByCode(User user, String rawCode) async {
 }
 
 /// Points the dashboard at another household the user already belongs to.
-Future<void> switchHousehold(String uid, String householdId) => withTimeout(
-      profileRef(uid).set({
+Future<void> switchHousehold(String uid, String householdId,
+        {FirebaseFirestore? firestore}) =>
+    withTimeout(
+      (firestore ?? _db).collection('users').doc(uid).set({
         'householdId': householdId,
         'householdIds': FieldValue.arrayUnion([householdId]),
       }, SetOptions(merge: true)),
@@ -269,17 +258,10 @@ Future<String> rotateInviteCode(Household household, String uid) async {
   final batch = _db.batch();
   batch.set(inviteRef(code), invite.toMap());
   batch.update(householdRef(household.id), {'inviteCode': code});
-  await withTimeout(batch.commit(), 'issue a new invite code');
-
-  // Deleted only after the new code is live, so a failure here can never
-  // leave the household with no usable invite at all.
   if (household.inviteCode.isNotEmpty && household.inviteCode != code) {
-    try {
-      await inviteRef(household.inviteCode).delete();
-    } catch (_) {
-      // A stale invite row is harmless once the household stops pointing at it.
-    }
+    batch.delete(inviteRef(household.inviteCode));
   }
+  await withTimeout(batch.commit(), 'issue a new invite code');
   return code;
 }
 
@@ -292,8 +274,13 @@ Future<String?> leaveHousehold(
   List<String> joinedHouseholdIds,
 ) async {
   if (household.createdBy == uid && memberCount > 1) {
-    throw const AppError(
-        'Make another roommate an admin before you leave this household.');
+    final roster = await withTimeout(
+        membersRef(household.id).get(), 'check household admins');
+    if (!roster.docs
+        .any((doc) => doc.id != uid && doc.data()['role'] == 'admin')) {
+      throw const AppError(
+          'Make another roommate an admin before you leave this household.');
+    }
   }
 
   String? nextActive;
@@ -379,13 +366,19 @@ Map<String, dynamic> _auditEntry({
       },
     };
 
-Future<void> createExpense(
-    String householdId, ExpenseData data, User actor) async {
-  final expense = expensesRef(householdId).doc();
-  final audit = auditLogsRef(householdId).doc();
-  final batch = _db.batch()
-    ..set(expense, data.toMap())
-    ..set(
+Future<void> createExpense(String householdId, ExpenseData data, User actor,
+    {String? expenseId}) async {
+  final expense = expensesRef(householdId).doc(expenseId);
+  final audit = auditLogsRef(householdId).doc('added_${expense.id}');
+  await withTimeout(_db.runTransaction((transaction) async {
+    final existing = await transaction.get(expense);
+    if (existing.exists) {
+      if (mapEquals(existing.data(), data.toMap())) return;
+      throw const AppError(
+          'This expense was already saved. Reopen it to make changes.');
+    }
+    transaction.set(expense, data.toMap());
+    transaction.set(
         audit,
         _auditEntry(
           actor: actor,
@@ -395,7 +388,7 @@ Future<void> createExpense(
               'Added ${data.description} (${data.payerName}, ${formatPaise(data.amountPaise)})',
           expense: data,
         ));
-  await withTimeout(batch.commit(), 'save the expense');
+  }), 'save the expense');
 }
 
 /// Overwrites an expense. `createdAt` is carried over from the original so
@@ -403,9 +396,15 @@ Future<void> createExpense(
 Future<void> saveExpense(
     String householdId, String expenseId, ExpenseData data, User actor) async {
   final audit = auditLogsRef(householdId).doc();
-  final batch = _db.batch()
-    ..set(expenseRef(householdId, expenseId), data.toMap())
-    ..set(
+  final ref = expenseRef(householdId, expenseId);
+  await withTimeout(_db.runTransaction((transaction) async {
+    final current = await transaction.get(ref);
+    if (!current.exists) {
+      throw const AppError('That expense was deleted. Refresh the list.');
+    }
+    if (mapEquals(current.data(), data.toMap())) return;
+    transaction.set(ref, data.toMap());
+    transaction.set(
         audit,
         _auditEntry(
           actor: actor,
@@ -415,25 +414,29 @@ Future<void> saveExpense(
               'Updated ${data.description} (${data.payerName}, ${formatPaise(data.amountPaise)})',
           expense: data,
         ));
-  await withTimeout(batch.commit(), 'update the expense');
+  }), 'update the expense');
 }
 
 Future<void> removeExpense(
     String householdId, Expense expense, User actor) async {
   final audit = auditLogsRef(householdId).doc();
-  final batch = _db.batch()
-    ..delete(expenseRef(householdId, expense.id))
-    ..set(
+  final ref = expenseRef(householdId, expense.id);
+  await withTimeout(_db.runTransaction((transaction) async {
+    final snap = await transaction.get(ref);
+    if (!snap.exists) return;
+    final current = Expense.fromMap(snap.id, snap.data()!);
+    transaction.delete(ref);
+    transaction.set(
         audit,
         _auditEntry(
           actor: actor,
           action: 'expense_deleted',
           entityId: expense.id,
           summary:
-              'Deleted ${expense.description} (${expense.payerName}, ${formatPaise(expense.amountPaise)})',
-          expense: expense,
+              'Deleted ${current.description} (${current.payerName}, ${formatPaise(current.amountPaise)})',
+          expense: current,
         ));
-  await withTimeout(batch.commit(), 'delete the expense');
+  }), 'delete the expense');
 }
 
 /// Archives and removes all expenses in an inclusive date range as one
@@ -445,6 +448,11 @@ Future<void> startSettlementCycle({
   required String endDate,
   required User actor,
 }) async {
+  if (!isValidDateISO(startDate) ||
+      !isValidDateISO(endDate) ||
+      startDate.compareTo(endDate) > 0) {
+    throw const AppError('Choose a valid settlement date range.');
+  }
   final recordRef = settlementRecordsRef(householdId).doc();
   final query = expensesRef(householdId)
       .where('date', isGreaterThanOrEqualTo: startDate)

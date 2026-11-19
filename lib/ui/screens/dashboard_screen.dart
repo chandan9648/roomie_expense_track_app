@@ -15,6 +15,7 @@ import '../../state/notification_controller.dart';
 import '../theme.dart';
 import '../widgets/confirm_dialog.dart';
 import '../widgets/activity_panel.dart';
+import '../widgets/app_exit_guard.dart';
 import '../widgets/expense_form_sheet.dart';
 import '../widgets/expense_list.dart';
 import '../widgets/export_sheet.dart';
@@ -48,7 +49,7 @@ class DashboardScreen extends StatefulWidget {
   final User user;
   final HouseholdController state;
   final Household household;
-  final VoidCallback onSignOut;
+  final Future<void> Function() onSignOut;
   final int notificationRequest;
   final DashTab? notificationTab;
 
@@ -87,6 +88,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final code = widget.household.inviteCode;
     try {
       await Clipboard.setData(ClipboardData(text: code));
+      if (!mounted) return;
       setState(() => _copied = true);
       _setNotice('Invite code copied. Share it only with your roommates.');
       Future.delayed(const Duration(seconds: 2), () {
@@ -387,131 +389,137 @@ class _DashboardScreenState extends State<DashboardScreen> {
         );
     }
 
-    return Scaffold(
-      appBar: AppBar(
-        titleSpacing: 16,
-        title: Row(
-          children: [
-            const LogoMark(size: 40),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(household.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                          fontSize: 16, fontWeight: FontWeight.w700)),
-                  const Text('$appName · live',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style:
-                          TextStyle(fontSize: 12, color: AppColors.slate500)),
-                ],
+    return AppExitGuard(
+      onInternalBack: _tab == DashTab.overview
+          ? null
+          : () => setState(() => _tab = DashTab.overview),
+      child: Scaffold(
+        appBar: AppBar(
+          titleSpacing: 16,
+          title: Row(
+            children: [
+              const LogoMark(size: 40),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(household.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                            fontSize: 16, fontWeight: FontWeight.w700)),
+                    const Text('$appName · live',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style:
+                            TextStyle(fontSize: 12, color: AppColors.slate500)),
+                  ],
+                ),
               ),
-            ),
-          ],
-        ),
-        actions: [
-          if (NotificationController.supported)
-            AppIconButton(
-              icon: Icons.notifications_outlined,
-              tooltip: 'Notification settings',
-              onPressed: () => showNotificationSettings(context),
-            ),
-          AppIconButton(
-            icon: _copied ? Icons.check : Icons.copy_outlined,
-            tooltip:
-                'Copy invite code (${formatInviteCode(household.inviteCode)})',
-            onPressed: _copyCode,
+            ],
           ),
-          AppIconButton(
-              icon: Icons.logout,
-              tooltip: 'Sign out',
-              onPressed: () => confirmSignOut(context, widget.onSignOut)),
-          const SizedBox(width: 8),
-        ],
-        bottom: const PreferredSize(
-          preferredSize: Size.fromHeight(1),
-          child: Divider(height: 1, color: AppColors.slate200),
+          actions: [
+            if (NotificationController.supported)
+              AppIconButton(
+                icon: Icons.notifications_outlined,
+                tooltip: 'Notification settings',
+                onPressed: () => showNotificationSettings(context),
+              ),
+            AppIconButton(
+              icon: _copied ? Icons.check : Icons.copy_outlined,
+              tooltip:
+                  'Copy invite code (${formatInviteCode(household.inviteCode)})',
+              onPressed: _copyCode,
+            ),
+            AppIconButton(
+                icon: Icons.logout,
+                tooltip: 'Sign out',
+                onPressed: () => confirmSignOut(context, widget.onSignOut)),
+            const SizedBox(width: 8),
+          ],
+          bottom: const PreferredSize(
+            preferredSize: Size.fromHeight(1),
+            child: Divider(height: 1, color: AppColors.slate200),
+          ),
         ),
-      ),
-      body: SafeArea(
-        bottom: false,
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 20, 16, 100),
-          children: [
-            Text('Hey $firstName',
-                style:
-                    const TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
-            const SizedBox(height: 2),
-            Text(
-              '${members.length} ${members.length == 1 ? 'roommate' : 'roommates'} · updates live for everyone',
-              style: const TextStyle(fontSize: 14, color: AppColors.slate500),
-            ),
-            const SizedBox(height: 20),
-            MonthPicker(
-              value: _month,
-              months: months,
-              onChanged: (m) => setState(() => _month = m),
-            ),
-            const SizedBox(height: 20),
-            if (_error.isNotEmpty) ...[
-              AlertBox(
-                  tone: AlertTone.error,
-                  message: _error,
-                  onDismiss: () => setState(() => _error = '')),
-              const SizedBox(height: 16),
+        body: SafeArea(
+          bottom: false,
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 20, 16, 100),
+            children: [
+              Text('Hey $firstName',
+                  style: const TextStyle(
+                      fontSize: 22, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 2),
+              Text(
+                '${members.length} ${members.length == 1 ? 'roommate' : 'roommates'} · updates live for everyone',
+                style: const TextStyle(fontSize: 14, color: AppColors.slate500),
+              ),
+              const SizedBox(height: 20),
+              MonthPicker(
+                value: _month,
+                months: months,
+                onChanged: (m) => setState(() => _month = m),
+              ),
+              const SizedBox(height: 20),
+              if (_error.isNotEmpty) ...[
+                AlertBox(
+                    tone: AlertTone.error,
+                    message: _error,
+                    onDismiss: () => setState(() => _error = '')),
+                const SizedBox(height: 16),
+              ],
+              if (state.error.isNotEmpty && _error.isEmpty) ...[
+                AlertBox(tone: AlertTone.error, message: state.error),
+                const SizedBox(height: 16),
+              ],
+              if (_notice.isNotEmpty) ...[
+                AlertBox(
+                    tone: AlertTone.success,
+                    message: _notice,
+                    onDismiss: () => setState(() => _notice = '')),
+                const SizedBox(height: 16),
+              ],
+              body,
             ],
-            if (state.error.isNotEmpty && _error.isEmpty) ...[
-              AlertBox(tone: AlertTone.error, message: state.error),
-              const SizedBox(height: 16),
-            ],
-            if (_notice.isNotEmpty) ...[
-              AlertBox(
-                  tone: AlertTone.success,
-                  message: _notice,
-                  onDismiss: () => setState(() => _notice = '')),
-              const SizedBox(height: 16),
-            ],
-            body,
+          ),
+        ),
+        floatingActionButton: FloatingActionButton(
+          onPressed: () => _openForm(null),
+          tooltip: 'Add expense',
+          backgroundColor: AppColors.indigo600,
+          foregroundColor: Colors.white,
+          shape: const CircleBorder(),
+          child: const Icon(Icons.add, size: 26),
+        ),
+        bottomNavigationBar: NavigationBar(
+          selectedIndex: _tab.index,
+          onDestinationSelected: (i) =>
+              setState(() => _tab = DashTab.values[i]),
+          destinations: const [
+            NavigationDestination(
+                icon: Icon(Icons.home_outlined),
+                selectedIcon: Icon(Icons.home),
+                label: 'Home'),
+            NavigationDestination(
+                icon: Icon(Icons.receipt_long_outlined),
+                selectedIcon: Icon(Icons.receipt_long),
+                label: 'Expenses'),
+            NavigationDestination(
+                icon: Icon(Icons.handshake_outlined),
+                selectedIcon: Icon(Icons.handshake),
+                label: 'Settle'),
+            NavigationDestination(
+                icon: Icon(Icons.group_outlined),
+                selectedIcon: Icon(Icons.group),
+                label: 'Flat'),
+            NavigationDestination(
+                icon: Icon(Icons.history_outlined),
+                selectedIcon: Icon(Icons.history),
+                label: 'Activity'),
           ],
         ),
-      ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: () => _openForm(null),
-        tooltip: 'Add expense',
-        backgroundColor: AppColors.indigo600,
-        foregroundColor: Colors.white,
-        shape: const CircleBorder(),
-        child: const Icon(Icons.add, size: 26),
-      ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _tab.index,
-        onDestinationSelected: (i) => setState(() => _tab = DashTab.values[i]),
-        destinations: const [
-          NavigationDestination(
-              icon: Icon(Icons.home_outlined),
-              selectedIcon: Icon(Icons.home),
-              label: 'Home'),
-          NavigationDestination(
-              icon: Icon(Icons.receipt_long_outlined),
-              selectedIcon: Icon(Icons.receipt_long),
-              label: 'Expenses'),
-          NavigationDestination(
-              icon: Icon(Icons.handshake_outlined),
-              selectedIcon: Icon(Icons.handshake),
-              label: 'Settle'),
-          NavigationDestination(
-              icon: Icon(Icons.group_outlined),
-              selectedIcon: Icon(Icons.group),
-              label: 'Flat'),
-          NavigationDestination(
-              icon: Icon(Icons.history_outlined),
-              selectedIcon: Icon(Icons.history),
-              label: 'Activity'),
-        ],
       ),
     );
   }
