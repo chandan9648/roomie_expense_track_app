@@ -8,10 +8,12 @@ library;
 import 'dart:async';
 
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
 import 'package:google_sign_in/google_sign_in.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/errors.dart';
 
@@ -19,46 +21,40 @@ import '../core/errors.dart';
 /// `Get.find<AuthController>()`. Still a [Listenable], so it works with
 /// `GetBuilder` and `ListenableBuilder` alike.
 class AuthController extends GetxController with WidgetsBindingObserver {
-  AuthController({FirebaseAuth? firebaseAuth, GoogleSignIn? googleSignIn})
-      : _firebase = firebaseAuth ?? FirebaseAuth.instance,
+  AuthController({
+    FirebaseAuth? firebaseAuth,
+    GoogleSignIn? googleSignIn,
+    SharedPreferencesAsync? sessionPreferences,
+  })  : _firebase = firebaseAuth ?? FirebaseAuth.instance,
+        _preferences = sessionPreferences ?? SharedPreferencesAsync(),
         _google =
             googleSignIn ?? GoogleSignIn(scopes: const ['email', 'profile']) {
-    // Native Firebase Auth persists its refresh token securely across process
-    // death and device restarts. Never replace it with a Google silent login.
+    // Prefer Firebase's persisted session. Recover through Google if a cold
+    // start or a later token refresh loses the session without a manual logout.
     _user = _firebase.currentUser;
     _sub = _firebase.idTokenChanges().listen(
-      (user) {
-        _user = user;
-        if (user == null) {
-          _validatedUid = null;
-          _lastValidation = null;
-        }
-        _ready = true;
-        if (user != null) _error = '';
-        update();
-        if (user != null && _validatedUid != user.uid) {
-          unawaited(validateSession());
-        }
-      },
+      _onAuthChanged,
       onError: (Object e) {
         logAuthError('auth-state', e);
         _error = describeError(e);
-        _user = _firebase.currentUser;
-        _ready = true;
-        update();
-        if (_user != null) unawaited(validateSession());
+        _onAuthChanged(_firebase.currentUser);
       },
     );
   }
 
   final FirebaseAuth _firebase;
   final GoogleSignIn _google;
+  final SharedPreferencesAsync _preferences;
+  static const _signedOutKey = 'auth.explicitSignOut';
   StreamSubscription<User?>? _sub;
+  Future<void>? _restoration;
   Future<void> Function()? beforeSignOut;
   void Function()? onSignOutFailed;
 
   User? _user;
   bool _ready = false;
+  bool _receivedAuthEvent = false;
+  bool _closed = false;
   bool _signingIn = false;
   bool _signingOut = false;
   bool _validating = false;
@@ -68,10 +64,77 @@ class AuthController extends GetxController with WidgetsBindingObserver {
 
   User? get user => _user;
 
-  /// False until Firebase has told us whether a session exists.
+  /// False until Firebase and any cold-start recovery have resolved.
   bool get ready => _ready;
   bool get signingIn => _signingIn;
   String get error => _error;
+
+  void _onAuthChanged(User? user) {
+    if (_closed) return;
+    final initial = !_receivedAuthEvent;
+    _receivedAuthEvent = true;
+    if (initial) {
+      user ??= _firebase.currentUser;
+    }
+    if (user == null && !kIsWeb && !_signingOut && (initial || _user != null)) {
+      if (_restoration == null) {
+        _ready = false;
+        _restoration = _restoreSession();
+        update();
+      }
+      return;
+    }
+    // Keep the splash visible while recovery is still in progress.
+    if (user == null && _restoration != null && !_signingOut) return;
+    _setUser(user);
+  }
+
+  void _setUser(User? user) {
+    if (_closed) return;
+    _user = user;
+    if (user == null) {
+      _validatedUid = null;
+      _lastValidation = null;
+    }
+    _ready = true;
+    if (user != null) _error = '';
+    update();
+    if (user != null && _validatedUid != user.uid) {
+      unawaited(validateSession());
+    }
+  }
+
+  Future<void> _restoreSession() async {
+    try {
+      if (await _preferences.getBool(_signedOutKey) == true) return;
+      if (_closed || _signingOut || _firebase.currentUser != null) return;
+      final account = await _google
+          .signInSilently(suppressErrors: false)
+          .timeout(const Duration(seconds: 12));
+      if (account == null || _closed || _signingOut) return;
+      final credential = await _credentialFor(account);
+      // A native auth event may have restored Firebase while Google loaded.
+      if (_closed || _signingOut || _firebase.currentUser != null) return;
+      await _firebase.signInWithCredential(credential);
+    } catch (e) {
+      if (e is! PlatformException || e.code != 'sign_in_required') {
+        logAuthError('session-restore', e);
+        _error = describeError(e);
+      }
+    } finally {
+      _restoration = null;
+      if (!_signingOut) _setUser(_firebase.currentUser);
+    }
+  }
+
+  Future<AuthCredential> _credentialFor(GoogleSignInAccount account) async {
+    final tokens =
+        await account.authentication.timeout(const Duration(seconds: 12));
+    return GoogleAuthProvider.credential(
+      idToken: tokens.idToken,
+      accessToken: tokens.accessToken,
+    );
+  }
 
   void clearError() {
     _error = '';
@@ -79,7 +142,7 @@ class AuthController extends GetxController with WidgetsBindingObserver {
   }
 
   Future<void> signIn() async {
-    if (_signingIn || _signingOut || _user != null) return;
+    if (!_ready || _signingIn || _signingOut || _user != null) return;
     _signingIn = true;
     _error = '';
     update();
@@ -96,12 +159,9 @@ class AuthController extends GetxController with WidgetsBindingObserver {
         _error = 'Sign-in was cancelled.';
         return;
       }
-      final tokens = await account.authentication;
-      final credential = GoogleAuthProvider.credential(
-        idToken: tokens.idToken,
-        accessToken: tokens.accessToken,
-      );
+      final credential = await _credentialFor(account);
       await _firebase.signInWithCredential(credential);
+      await _preferences.setBool(_signedOutKey, false);
     } on PlatformException catch (e) {
       logAuthError('google', e);
       _error = describeError(e);
@@ -120,6 +180,9 @@ class AuthController extends GetxController with WidgetsBindingObserver {
     if (_signingOut) return;
     _signingOut = true;
     try {
+      // If Firebase recovery is already in flight, clear it before completing
+      // logout so a late sign-in result cannot bring the account back.
+      await _restoration;
       await _signOut();
     } finally {
       _signingOut = false;
@@ -135,19 +198,25 @@ class AuthController extends GetxController with WidgetsBindingObserver {
           'Could not disconnect notifications. Check your internet and try signing out again.');
     }
     try {
-      await _google.signOut();
-    } catch (e) {
-      // The Firebase session below is what actually matters.
-      logAuthError('google-sign-out', e);
-    }
-    try {
-      await _firebase.signOut();
-      _validatedUid = null;
+      await _clearSession();
+      _setUser(null);
     } catch (e) {
       logAuthError('sign-out', e);
       onSignOutFailed?.call();
       rethrow;
     }
+  }
+
+  Future<void> _clearSession() async {
+    // Store only logout intent, never credentials. This also prevents recovery
+    // on the next launch if Google's local sign-out fails.
+    await _preferences.setBool(_signedOutKey, true);
+    try {
+      await _google.signOut();
+    } catch (e) {
+      logAuthError('google-sign-out', e);
+    }
+    await _firebase.signOut();
   }
 
   @override
@@ -156,38 +225,23 @@ class AuthController extends GetxController with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
   }
 
-  /// A network failure must never turn a persisted session into a logout.
-  /// Only an explicit server rejection requires the user to authenticate again.
+  /// Firebase renews expired tokens itself. A refresh failure must not erase
+  /// the saved login or mark it as a deliberate logout.
   Future<void> validateSession() async {
     final current = _firebase.currentUser;
     if (_validating || _signingOut || current == null) return;
     _validating = true;
     _validatedUid = current.uid;
     try {
-      await current.reload().timeout(const Duration(seconds: 12));
-      await current.getIdToken(true).timeout(const Duration(seconds: 12));
+      await current.getIdToken().timeout(const Duration(seconds: 12));
       _lastValidation = DateTime.now();
     } on FirebaseAuthException catch (e) {
       logAuthError('session-validation', e);
       if (_firebase.currentUser?.uid != current.uid) return;
-      if (const {
-        'user-disabled',
-        'user-not-found',
-        'user-token-expired',
-        'invalid-user-token'
-      }.contains(e.code)) {
-        // Revoked credentials cannot be kept valid by client persistence.
-        try {
-          await beforeSignOut?.call();
-        } catch (error) {
-          logAuthError('revoked-session-notifications', error);
-        }
-        await _firebase.signOut();
-        _error = e.code == 'user-disabled'
-            ? 'This account has been disabled.'
-            : 'Your session is no longer valid. Please sign in again.';
-        update();
-      }
+      // Firebase still enforces account validity on every protected request.
+      // Only signOutUser may clear credentials and disable silent recovery.
+      _error = describeError(e);
+      update();
     } catch (e) {
       logAuthError('session-validation', e);
     } finally {
@@ -207,6 +261,7 @@ class AuthController extends GetxController with WidgetsBindingObserver {
 
   @override
   void onClose() {
+    _closed = true;
     WidgetsBinding.instance.removeObserver(this);
     _sub?.cancel();
     _sub = null;
@@ -215,6 +270,7 @@ class AuthController extends GetxController with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _closed = true;
     _sub?.cancel();
     super.dispose();
   }
