@@ -5,6 +5,8 @@
 /// the session, signed out, without a household, and the dashboard itself.
 library;
 
+import 'dart:async';
+
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
@@ -20,6 +22,7 @@ import 'state/app_binding.dart';
 import 'state/auth_controller.dart';
 import 'state/household_controller.dart';
 import 'state/notification_controller.dart';
+import 'ui/ads/ads.dart';
 import 'ui/screens/dashboard_screen.dart';
 import 'ui/screens/onboarding_screen.dart';
 import 'ui/screens/simple_screens.dart';
@@ -59,6 +62,8 @@ Future<void> main() async {
   } catch (e) {
     setupError = e.toString();
   }
+  // Ads never block startup: the SDK warms up while the splash plays.
+  unawaited(Ads.initialize());
   runApp(
       RoomieHisabApp(configured: setupError == null, setupError: setupError));
 }

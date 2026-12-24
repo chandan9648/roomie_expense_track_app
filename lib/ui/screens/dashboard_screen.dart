@@ -12,6 +12,7 @@ import '../../core/types.dart';
 import '../../data/households.dart';
 import '../../state/household_controller.dart';
 import '../../state/notification_controller.dart';
+import '../ads/banner_ad_slot.dart';
 import '../theme.dart';
 import '../widgets/confirm_dialog.dart';
 import '../widgets/activity_panel.dart';
@@ -493,31 +494,37 @@ class _DashboardScreenState extends State<DashboardScreen> {
           shape: const CircleBorder(),
           child: const Icon(Icons.add, size: 26),
         ),
-        bottomNavigationBar: NavigationBar(
-          selectedIndex: _tab.index,
-          onDestinationSelected: (i) =>
-              setState(() => _tab = DashTab.values[i]),
-          destinations: const [
-            NavigationDestination(
-                icon: Icon(Icons.home_outlined),
-                selectedIcon: Icon(Icons.home),
-                label: 'Home'),
-            NavigationDestination(
-                icon: Icon(Icons.receipt_long_outlined),
-                selectedIcon: Icon(Icons.receipt_long),
-                label: 'Expenses'),
-            NavigationDestination(
-                icon: Icon(Icons.handshake_outlined),
-                selectedIcon: Icon(Icons.handshake),
-                label: 'Settle'),
-            NavigationDestination(
-                icon: Icon(Icons.group_outlined),
-                selectedIcon: Icon(Icons.group),
-                label: 'Flat'),
-            NavigationDestination(
-                icon: Icon(Icons.history_outlined),
-                selectedIcon: Icon(Icons.history),
-                label: 'Activity'),
+        bottomNavigationBar: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const BannerAdSlot(),
+            NavigationBar(
+              selectedIndex: _tab.index,
+              onDestinationSelected: (i) =>
+                  setState(() => _tab = DashTab.values[i]),
+              destinations: const [
+                NavigationDestination(
+                    icon: Icon(Icons.home_outlined),
+                    selectedIcon: Icon(Icons.home),
+                    label: 'Home'),
+                NavigationDestination(
+                    icon: Icon(Icons.receipt_long_outlined),
+                    selectedIcon: Icon(Icons.receipt_long),
+                    label: 'Expenses'),
+                NavigationDestination(
+                    icon: Icon(Icons.handshake_outlined),
+                    selectedIcon: Icon(Icons.handshake),
+                    label: 'Settle'),
+                NavigationDestination(
+                    icon: Icon(Icons.group_outlined),
+                    selectedIcon: Icon(Icons.group),
+                    label: 'Flat'),
+                NavigationDestination(
+                    icon: Icon(Icons.history_outlined),
+                    selectedIcon: Icon(Icons.history),
+                    label: 'Activity'),
+              ],
+            ),
           ],
         ),
       ),

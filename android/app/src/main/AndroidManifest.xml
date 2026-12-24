@@ -11,6 +11,10 @@
         android:name="${applicationName}"
         android:icon="@drawable/wallet_splash"
         android:roundIcon="@drawable/wallet_splash">
+        <!-- AdMob app ID (Roomie Expense Track, Android). -->
+        <meta-data
+            android:name="com.google.android.gms.ads.APPLICATION_ID"
+            android:value="ca-app-pub-2936061581296806~3958495952"/>
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_channel_id"
             android:value="household_updates" />
