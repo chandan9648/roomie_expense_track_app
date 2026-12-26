@@ -61,6 +61,7 @@ Future<void> main() async {
     }
   } catch (e) {
     setupError = e.toString();
+    debugPrint('Firebase init failed: $e');
   }
   // Ads never block startup: the SDK warms up while the splash plays.
   unawaited(Ads.initialize());

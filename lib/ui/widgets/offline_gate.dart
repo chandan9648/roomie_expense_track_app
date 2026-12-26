@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:lottie/lottie.dart';
 
@@ -14,60 +15,127 @@ import 'primitives.dart';
 /// The app stays mounted underneath, so screens, forms and scroll positions
 /// survive the outage and come back exactly as they were.
 class OfflineGate extends StatefulWidget {
-  const OfflineGate({super.key, required this.child});
+  const OfflineGate({super.key, required this.child, this.probe});
   final Widget child;
+
+  /// Whether the internet is reachable. Replaced in tests only.
+  final Future<bool> Function()? probe;
 
   @override
   State<OfflineGate> createState() => _OfflineGateState();
 }
 
-class _OfflineGateState extends State<OfflineGate> {
+/// The servers the app depends on. Reaching either one proves the internet works.
+const _probeHosts = ['firestore.googleapis.com', 'www.googleapis.com'];
+const _probeTimeout = Duration(seconds: 8);
+
+Future<bool> _reachesInternet() async {
+  if (kIsWeb) return true; // Browsers have no raw sockets to probe with.
+  await for (final reached in Stream.fromFutures(_probeHosts.map(_connects))) {
+    if (reached) return true;
+  }
+  return false;
+}
+
+Future<bool> _connects(String host) async {
+  try {
+    final socket = await Socket.connect(host, 443, timeout: _probeTimeout);
+    socket.destroy();
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+class _OfflineGateState extends State<OfflineGate> with WidgetsBindingObserver {
   final Connectivity _connectivity = Connectivity();
   StreamSubscription<List<ConnectivityResult>>? _sub;
   Timer? _retryTimer;
   bool _offline = false;
   bool _checking = false;
+  List<ConnectivityResult>? _networks;
+
+  /// Identifies the newest check, so a failure from an older one is ignored.
+  int _run = 0;
+  int _failures = 0;
+
+  /// A single failed check is normal while a phone joins Wi-Fi or switches
+  /// networks, so the screen appears only once a second check fails too.
+  static const _failuresBeforeOffline = 2;
 
   @override
   void initState() {
     super.initState();
-    _sub = _connectivity.onConnectivityChanged.listen((_) => _check());
+    WidgetsBinding.instance.addObserver(this);
+    _sub = _connectivity.onConnectivityChanged.listen(_onNetworksChanged);
     _check();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _sub?.cancel();
     _retryTimer?.cancel();
     super.dispose();
   }
 
-  /// Wi-Fi or mobile data being "on" doesn't mean the internet works
-  /// (captive portals, no balance), so confirm with a DNS lookup.
-  Future<void> _check() async {
-    if (_checking) return;
-    setState(() => _checking = true);
-    var online = false;
-    try {
-      final results = await _connectivity.checkConnectivity();
-      if (!results.contains(ConnectivityResult.none)) {
-        final hosts = await InternetAddress.lookup('firestore.googleapis.com')
-            .timeout(const Duration(seconds: 5));
-        online = hosts.isNotEmpty && hosts.first.rawAddress.isNotEmpty;
-      }
-    } catch (_) {
-      online = false;
+  void _onNetworksChanged(List<ConnectivityResult> networks) {
+    // Android also reports signal-strength changes; those need no new check
+    // unless we are waiting to come back online.
+    final changed = !listEquals(networks, _networks);
+    _networks = networks;
+    if (changed || _offline) _check();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _failures = 0;
+      _check();
+    } else if (state == AppLifecycleState.paused) {
+      // Android cuts background apps off the network. Failures seen there say
+      // nothing about the connection the user will come back to.
+      _run++;
+      _retryTimer?.cancel();
     }
-    if (!mounted) return;
+  }
+
+  /// Wi-Fi or mobile data being "on" doesn't mean the internet works
+  /// (captive portals, no balance), so confirm by reaching a server.
+  ///
+  /// A new check always starts, even with one in flight: that one may still be
+  /// waiting on a network the phone has already left.
+  Future<void> _check() async {
+    final run = ++_run;
+    _retryTimer?.cancel();
+    setState(() => _checking = true);
+    final online = await _isOnline();
+    if (!mounted || (run != _run && !online)) return;
     setState(() {
-      _checking = false;
-      _offline = !online;
+      if (run == _run) _checking = false;
+      _failures = online ? 0 : _failures + 1;
+      if (online) {
+        _offline = false;
+      } else if (_failures >= _failuresBeforeOffline) {
+        _offline = true;
+      }
     });
 
-    // While offline, keep quietly re-checking: some networks recover
-    // without the connectivity stream firing a new event.
-    _retryTimer?.cancel();
-    if (!online) _retryTimer = Timer(const Duration(seconds: 6), _check);
+    // Keep quietly re-checking: some networks recover without the
+    // connectivity stream firing a new event.
+    if (!online) {
+      _retryTimer = Timer(Duration(seconds: _offline ? 4 : 2), _check);
+    }
+  }
+
+  Future<bool> _isOnline() async {
+    try {
+      final networks = await _connectivity.checkConnectivity();
+      if (networks.contains(ConnectivityResult.none)) return false;
+    } catch (_) {
+      // The plugin could not tell; the probe below decides.
+    }
+    return (widget.probe ?? _reachesInternet)();
   }
 
   @override

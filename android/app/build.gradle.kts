@@ -84,6 +84,23 @@ android {
     }
 }
 
+// Keep directly installed release APKs small. App bundles are left alone: the
+// store already sends each phone only the libraries it needs.
+val buildsBundle = gradle.startParameter.taskNames.any { it.contains("bundle", ignoreCase = true) }
+if (!buildsBundle) {
+    androidComponents {
+        onVariants(selector().withBuildType("release")) { variant ->
+            // Compress native libraries inside the APK.
+            variant.packaging.jniLibs.useLegacyPackaging.set(true)
+            // Phones are ARM; x86_64 is for emulators. Per-ABI builds keep it,
+            // because there it has an APK of its own.
+            if (!project.hasProperty("split-per-abi")) {
+                variant.packaging.jniLibs.excludes.add("lib/x86_64/**")
+            }
+        }
+    }
+}
+
 flutter {
     source = "../.."
 }

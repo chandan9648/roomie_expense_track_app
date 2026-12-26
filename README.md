@@ -41,7 +41,7 @@ lib/
   export/                   PDF, XLSX, ZIP writers + save/share
   ui/                       theme, screens, widgets
 android/                    Gradle (Kotlin DSL), manifest, launcher icons, signing
-assets/logo.png             app logo
+assets/logo.webp            app logo
 ```
 
 ## APK kaise banaye (step by step)
@@ -71,19 +71,22 @@ flutter pub get
 
 ### 4. APK build
 ```bash
-flutter build apk --release
+flutter build apk --release --split-debug-info=build/symbols
 ```
+Release APK me sirf phone wale CPU (arm64, armv7) hote hain aur native libraries compressed hoti hain.
+`build/symbols` ko har release ke saath sambhal ke rakho: crash log padhne ke liye (`flutter symbolize`) chahiye.
+
 APK yahan milega: `build/app/outputs/flutter-apk/app-release.apk` — phone me install karo ya Indus par daalo.
 
-Chhota APK chahiye to: `flutter build apk --release --split-per-abi` (har phone type ke liye alag APK).
+Chhota APK chahiye to: `flutter build apk --release --split-debug-info=build/symbols --split-per-abi` (har phone type ke liye alag APK).
 Flutter adds ABI offsets to split APK versionCodes; compare actual APK codes before any later update.
 Play Store/Indus ke liye AAB: `flutter build appbundle --release`.
 
 ## Signing (important)
 
 `android/key.properties` + `android/app/roomiehisab-release.jks` se release APK sign hota hai.
-The current candidate is `1.1.2+8005`, above all observed local APK codes (up to `8004`).
-Before uploading, confirm the highest uploaded Indus versionCode is lower than `8005` and its signing
+The current candidate is `1.1.4+8007`; PhonePe Appstore already has `1.1.3 (8006)`.
+Before uploading, confirm the highest uploaded Indus versionCode is lower than `8007` and its signing
 certificate matches the fingerprints above. Local history alone cannot prove the published identity.
 For this update, use the universal APK. The old split APKs from `1.1.1+4004` have
 codes `5004`, `6004`, and `8004`; rebuilding a universal APK with code `4004` does

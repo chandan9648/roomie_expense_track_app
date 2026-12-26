@@ -1,12 +1,23 @@
-/// Turns Firebase error codes into something a roommate can act on. Anything
-/// unrecognised keeps its original message rather than being swallowed.
+/// Turns errors into something a roommate can act on. Technical detail (SHA-1,
+/// Firebase, exception text) never reaches the screen; it goes to the log.
 library;
+
+import 'dart:async';
 
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 String _normaliseCode(String code) => code.replaceAll('_', '-');
+
+const _unexpected = 'Something went wrong. Please try again.';
+const _signInUnavailable =
+    'Google sign-in is not available right now. Please try again in a little while.';
+
+String _unrecognised(Object? error) {
+  debugPrint('[error] $error');
+  return _unexpected;
+}
 
 String describeError(Object? error) {
   if (error is FirebaseException) {
@@ -19,19 +30,22 @@ String describeError(Object? error) {
         return 'You do not have permission for that. You may have been removed from this household.';
       case 'unavailable':
       case 'deadline-exceeded':
-        return 'Cannot reach Firestore. Check your internet connection and try again.';
+        return 'Cannot reach the server. Check your internet connection and try again.';
       case 'failed-precondition':
         return 'That action conflicted with a change someone else just made. Please try again.';
       case 'not-found':
         return 'That record no longer exists.';
       case 'resource-exhausted':
-        return 'Firestore quota exceeded. Try again in a little while.';
+        return 'The service is busy right now. Try again in a little while.';
       case 'unauthenticated':
+      case 'auth/user-token-expired':
+      case 'auth/invalid-user-token':
+      case 'auth/user-not-found':
         return 'Your session expired. Please sign in again.';
       case 'auth/network-request-failed':
         return 'Network error during sign-in. Check your connection and try again.';
       case 'auth/operation-not-allowed':
-        return 'Google sign-in is not enabled for this Firebase project.';
+        return _signInUnavailable;
       case 'auth/too-many-requests':
         return 'Too many sign-in attempts. Wait a minute and try again.';
       case 'auth/user-disabled':
@@ -39,11 +53,11 @@ String describeError(Object? error) {
       case 'auth/account-exists-with-different-credential':
         return 'An account already exists with this email using a different sign-in method.';
       case 'auth/invalid-credential':
-        return 'Google sign-in failed. Check that this app\'s SHA-1 is added in Firebase and try again.';
+        return 'Google sign-in did not complete. Please try again.';
       case 'auth/internal-error':
         return 'Google sign-in failed unexpectedly. Please try again.';
       default:
-        return error.message ?? error.code;
+        return _unrecognised(error);
     }
   }
   if (error is PlatformException) {
@@ -53,17 +67,18 @@ String describeError(Object? error) {
       case 'network_error':
         return 'Network error during sign-in. Check your connection and try again.';
       case 'sign_in_failed':
-        return 'Google sign-in failed. Make sure this app\'s SHA-1 fingerprint is added in the Firebase console (Project settings → Your apps → Android) and google-services.json is up to date.';
+        // "ApiException: 10" in the log means the SHA-1 of the key that signed
+        // this build is not registered in the Firebase console.
+        return _signInUnavailable;
     }
-    return error.message ?? error.code;
+    return _unrecognised(error);
   }
   if (error is WriteTimeoutError) return error.message;
   if (error is AppError) return error.message;
-  if (error is Exception || error is Error) {
-    final text = error.toString();
-    return text.startsWith('Exception: ') ? text.substring(11) : text;
+  if (error is TimeoutException) {
+    return 'This is taking too long. Check your internet connection and try again.';
   }
-  return 'Something went wrong. Please try again.';
+  return _unrecognised(error);
 }
 
 /// The Firebase code behind an error, or "" when it is not a Firebase error.
@@ -99,10 +114,8 @@ const Duration writeTimeout = Duration(seconds: 12);
 
 class WriteTimeoutError implements Exception {
   WriteTimeoutError(String action)
-      : message = 'Could not reach Firestore to $action. Check your connection, '
-            'and confirm a Cloud Firestore database exists for this Firebase project '
-            '(Firebase console to Firestore Database to Create database). If the change '
-            'went through, it will appear shortly.';
+      : message = 'Could not reach the server to $action. Check your internet '
+            'connection. If the change went through, it will appear shortly.';
   final String message;
   @override
   String toString() => message;

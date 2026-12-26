@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/branding.dart';
@@ -10,93 +11,24 @@ import '../theme.dart';
 import '../widgets/confirm_dialog.dart';
 import '../widgets/primitives.dart';
 
-/// The wallet mark supplied for RoomieHisab. This is used by the splash screen
-/// and the app's existing logo placements without changing their layout.
+/// The app logo: a rounded card whose corners are transparent in the image.
 class LogoMark extends StatelessWidget {
   const LogoMark({super.key, this.size = 56});
   final double size;
 
+  /// Corner radius of the card, as a fraction of [size].
+  static const cornerFactor = 0.24;
+
   @override
   Widget build(BuildContext context) {
-    final tileSize = size * 0.88;
-    return Semantics(
-      image: true,
-      label: '$appName wallet logo',
-      child: SizedBox.square(
-        dimension: size,
-        child: Center(
-          child: CustomPaint(
-            size: Size.square(tileSize),
-            painter: _WalletLogoPainter(),
-          ),
-        ),
-      ),
+    return Image.asset(
+      'assets/logo.webp',
+      width: size,
+      height: size,
+      filterQuality: FilterQuality.medium,
+      semanticLabel: '$appName logo',
     );
   }
-}
-
-class _WalletLogoPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final s = size.shortestSide;
-    final tile = RRect.fromRectAndRadius(
-      Offset.zero & Size.square(s),
-      Radius.circular(s * 0.255),
-    );
-    canvas.drawRRect(
-      tile,
-      Paint()
-        ..shader = const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF4817F5), Color(0xFF4D19F7), Color(0xFF541EF2)],
-        ).createShader(Offset.zero & Size.square(s)),
-    );
-
-    final stroke = Paint()
-      ..color = Colors.white
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = s * 0.043
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-
-    final wallet = Path()
-      ..moveTo(s * 0.285, s * 0.475)
-      ..lineTo(s * 0.285, s * 0.405)
-      ..quadraticBezierTo(s * 0.285, s * 0.345, s * 0.345, s * 0.345)
-      ..lineTo(s * 0.615, s * 0.345)
-      ..quadraticBezierTo(s * 0.675, s * 0.345, s * 0.675, s * 0.405)
-      ..lineTo(s * 0.675, s * 0.475)
-      ..moveTo(s * 0.285, s * 0.475)
-      ..lineTo(s * 0.655, s * 0.475)
-      ..quadraticBezierTo(s * 0.72, s * 0.475, s * 0.72, s * 0.535)
-      ..lineTo(s * 0.72, s * 0.75)
-      ..quadraticBezierTo(s * 0.72, s * 0.805, s * 0.665, s * 0.805)
-      ..lineTo(s * 0.335, s * 0.805)
-      ..quadraticBezierTo(s * 0.28, s * 0.805, s * 0.28, s * 0.75)
-      ..lineTo(s * 0.28, s * 0.475);
-    canvas.drawPath(wallet, stroke);
-
-    final clasp = Path()
-      ..moveTo(s * 0.61, s * 0.52)
-      ..lineTo(s * 0.715, s * 0.52)
-      ..quadraticBezierTo(s * 0.765, s * 0.52, s * 0.765, s * 0.57)
-      ..lineTo(s * 0.765, s * 0.655)
-      ..quadraticBezierTo(s * 0.765, s * 0.705, s * 0.715, s * 0.705)
-      ..lineTo(s * 0.61, s * 0.705)
-      ..quadraticBezierTo(s * 0.56, s * 0.705, s * 0.56, s * 0.655)
-      ..lineTo(s * 0.56, s * 0.57)
-      ..quadraticBezierTo(s * 0.56, s * 0.52, s * 0.61, s * 0.52);
-    canvas.drawPath(clasp, stroke);
-    canvas.drawCircle(
-      Offset(s * 0.615, s * 0.613),
-      s * 0.018,
-      Paint()..color = Colors.white,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant _WalletLogoPainter oldDelegate) => false;
 }
 
 class _CenteredPanel extends StatelessWidget {
@@ -159,7 +91,8 @@ class FullScreenLoader extends StatelessWidget {
   }
 }
 
-/// Shown when `lib/firebase_options.dart` still holds placeholders.
+/// Shown when Firebase could not start. Setup steps are for developers, so only
+/// debug builds include them.
 class SetupRequiredScreen extends StatelessWidget {
   const SetupRequiredScreen({super.key, this.detail});
   final String? detail;
@@ -171,20 +104,22 @@ class SetupRequiredScreen extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          const LogoMark(),
+          const LogoMark(size: 88),
           const SizedBox(height: 20),
-          const Text('Connect Firebase',
+          const Text(kDebugMode ? 'Connect Firebase' : 'Could not start the app',
               style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700)),
           const SizedBox(height: 8),
           const Text(
-            'This build has no Firebase config yet. In the project folder run:\n\n'
-            '  dart pub global activate flutterfire_cli\n'
-            '  flutterfire configure --project=roomiehisab\n\n'
-            'Then add this app\'s SHA-1 in Firebase console → Project settings → Your apps → Android, '
-            'and rebuild. See README.md for the full steps.',
+            kDebugMode
+                ? 'This build has no Firebase config yet. In the project folder run:\n\n'
+                    '  dart pub global activate flutterfire_cli\n'
+                    '  flutterfire configure --project=roomiehisab\n\n'
+                    'Then add this app\'s SHA-1 in Firebase console → Project settings → Your apps → Android, '
+                    'and rebuild. See README.md for the full steps.'
+                : 'Please close the app and open it again. If this keeps happening, update to the latest version.',
             style: TextStyle(color: AppColors.slate600, height: 1.45),
           ),
-          if (detail != null) ...[
+          if (kDebugMode && detail != null) ...[
             const SizedBox(height: 12),
             AlertBox(tone: AlertTone.error, message: detail!),
           ],
@@ -245,16 +180,16 @@ class _SignInScreenState extends State<SignInScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          const LogoMark(),
+          const LogoMark(size: 88),
           const SizedBox(height: 24),
-          const Text('ROMMIE EXPENSE',
+          const Text('ROOMIE EXPENSE TRACK',
               style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
                   letterSpacing: 1.7,
                   color: AppColors.indigo600)),
           const SizedBox(height: 8),
-          const Text('Flat ka hisaab, settled.',
+          const Text('Shared expenses, settled.',
               style: TextStyle(
                   fontSize: 28, fontWeight: FontWeight.w700, height: 1.15)),
           const SizedBox(height: 12),

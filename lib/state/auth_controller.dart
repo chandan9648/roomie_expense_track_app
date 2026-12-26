@@ -119,7 +119,13 @@ class AuthController extends GetxController with WidgetsBindingObserver {
     } catch (e) {
       if (e is! PlatformException || e.code != 'sign_in_required') {
         logAuthError('session-restore', e);
-        _error = describeError(e);
+        // Nobody asked to sign in yet, so a failed attempt just leads to the
+        // sign-in screen. Only a connection problem is worth mentioning.
+        if (e is TimeoutException ||
+            (e is PlatformException && e.code == 'network_error') ||
+            errorCode(e).endsWith('network-request-failed')) {
+          _error = describeError(e);
+        }
       }
     } finally {
       _restoration = null;

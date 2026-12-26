@@ -23,6 +23,9 @@ void main() {
     });
     await tester.pumpWidget(const RoomieHisabApp(configured: false));
     await tester.pump();
+    // The screen waits for a second failed check before appearing.
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('No internet connection'), findsOneWidget);
     await tester.binding.handlePopRoute();

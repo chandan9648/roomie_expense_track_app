@@ -111,8 +111,8 @@ class _SplashScreenState extends State<SplashScreen>
                           scale: _logoScale,
                           child: Container(
                             decoration: BoxDecoration(
-                              borderRadius:
-                                  BorderRadius.circular(logo * 0.28 + 6),
+                              borderRadius: BorderRadius.circular(
+                                  logo * LogoMark.cornerFactor + 6),
                               border: Border.all(
                                   color: Colors.white.withValues(alpha: 0.9),
                                   width: 3),

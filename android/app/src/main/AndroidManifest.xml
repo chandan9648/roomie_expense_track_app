@@ -9,8 +9,8 @@
     <application
         android:label="Roomie Expense Track"
         android:name="${applicationName}"
-        android:icon="@drawable/wallet_splash"
-        android:roundIcon="@drawable/wallet_splash">
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round">
         <!-- AdMob app ID (Roomie Expense Track, Android). -->
         <meta-data
             android:name="com.google.android.gms.ads.APPLICATION_ID"
